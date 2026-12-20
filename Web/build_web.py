@@ -10,13 +10,13 @@ for d in (proj,raw,web):d.mkdir(exist_ok=True,parents=True)
 def prepare():
  src=root/'Campus'
  for f in src.iterdir():
-  if f.suffix in ('.tscn','.gd','.gdshader','.wav','.godot') and f.is_file():
+  if f.suffix in ('.tscn','.gd','.gdshader','.wav','.godot','.png') and f.is_file():
    shutil.copyfile(f,proj/f.name)
  shutil.copytree(src/'data',proj/'data',dirs_exist_ok=True)
  shutil.copyfile(root/'Web'/'export.cfg',proj/'export_presets.cfg')
  main=proj/'main.gd'
  s=main.read_text(encoding='utf8')
- version=re.search(r'get_window\(\).title=".*?(\d+\.\d+\.\d+)"',s)[1]
+ version=(re.search(r'const VERSION="(\d+\.\d+\.\d+)"',s) or re.search(r'get_window\(\).title=".*?(\d+\.\d+\.\d+)"',s))[1]
  s=s.replace('SystemFont.new()','preload("res://campus.ttf")')
  s=re.sub(r'^\t(font.font_names|font.font_weight|kai.font_names)=.*\n','',s,flags=re.M)
  s=s.replace('Engine.max_fps=90','Engine.max_fps=60')
