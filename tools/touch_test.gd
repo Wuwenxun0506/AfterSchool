@@ -1,0 +1,34 @@
+extends SceneTree
+var game
+func _initialize():call_deferred("test")
+func touch(i,x,y,down):
+	var e=InputEventScreenTouch.new()
+	e.index=i
+	e.position=Vector2(x,y)
+	e.pressed=down
+	game.touch_input(e)
+func test():
+	game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	game.testing=false
+	game.simulate=true
+	await physics_frame
+	await physics_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("user://touch-test.png")
+	var before=game.body.position.z
+	touch(0,377,423,true)
+	touch(1,950,433,true)
+	var drag=InputEventScreenDrag.new()
+	drag.index=1
+	drag.relative=Vector2(44,5)
+	game.touch_input(drag)
+	for i in 25:await physics_frame
+	print("moved ",before-game.body.position.z," yaw ",game.yaw)
+	var ok=game.body.position.z<before-1 and game.yaw<-.1
+	touch(0,377,423,false)
+	touch(1,950,433,false)
+	touch(0,110,552,true)
+	ok=ok and game.map_on and game.stick==Vector2.ZERO
+	print("TOUCH ",ok)
+	quit(0 if ok else 1)

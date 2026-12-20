@@ -1,0 +1,15 @@
+**/.godot/
+Campus/data/
+output/
+work/
+sites/
+Web/*.zip
+*.keystore
+*.p12
+*.jks
+*.pem
+*.apk
+*.exe
+.env*
+**/__pycache__/
+.DS_Store

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102a3a"><title>放学以后 · 新郑实验高中</title>
+<meta name="description" content="一场回到新郑实验高中的三维校园漫游。逛操场、登教学楼、收集 14 枚校园纪念章。非官方校园游戏。">
+<link rel="icon" href="plane.svg">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c2131;color:white;font:16px/1.55 "Microsoft YaHei",system-ui,sans-serif;user-select:none;overscroll-behavior:none}
+body{display:grid;place-items:center}button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:none;background:none}
+[hidden]{display:none!important}button:focus-visible{outline:3px solid white;outline-offset:4px}
+#game{display:block;width:min(100vw,177.77778dvh);height:min(56.25vw,100dvh);outline:none;touch-action:none}
+#cover{position:fixed;inset:0;background:linear-gradient(90deg,#071e35df 0%,#102f46a8 28%,#102f4610 75%),linear-gradient(0deg,#071d34b5,transparent 32%),url(campus.png) center/cover no-repeat;display:flex;flex-direction:column;justify-content:center;padding:5vh 7vw}
+#brand,footer{position:absolute;left:7vw;right:7vw;display:flex;align-items:center;gap:.85rem}#brand{top:6vh;font-size:1.1rem;letter-spacing:.19em;font-weight:700}#brand img{width:2.55rem}
+h1{font-size:clamp(3.5rem,8vw,8.7rem);line-height:1.25;margin:0;letter-spacing:.055em;font-weight:900;text-shadow:0 5px 20px #092d4930}
+.intro{font-weight:500;font-size:clamp(1rem,1.6vw,1.4rem);margin:.6rem 0 2rem;letter-spacing:.05em}
+#bar{width:min(350px,80vw);height:.46rem;background:#ffffff36;overflow:hidden;border-radius:20px;margin:1.1rem 0 .7rem}
+#bar i{display:block;height:100%;background:#ffce55;transition:width .2s;border-radius:20px}
+#status{margin:.3rem 0 .9rem;max-width:35rem;text-shadow:0 1px 6px #193755}
+.yellow{background:#ffce55;color:#102f44;font-weight:800;padding:.8em 2em;border-radius:12px;box-shadow:0 4px 0 #c38a27;transition:transform .15s}.yellow:hover{transform:translateY(-2px);background:#ffdb7f}#play{min-width:12rem;font-size:1.18rem}
+footer{bottom:5vh;right:max(7vw,205px);justify-content:space-between;flex-wrap:wrap;font-size:.94rem;gap:.5rem}.notes{font-size:.85rem;opacity:.9}a{color:inherit;text-underline-offset:.17em}
+#update{position:fixed;top:1.2rem;right:1rem;left:auto;max-width:94vw;padding:.8rem 1rem;background:#102b41f5;border-radius:13px;box-shadow:0 6px 24px #09233844;display:flex;align-items:center;gap:.6rem}#update button{padding:.4rem .65rem}
+#pads{position:fixed;left:0;right:0;bottom:12vh;pointer-events:none;display:flex;justify-content:space-between;padding:0 4vw 0 18vw;touch-action:none}
+.pad{--d:min(11vh,9vw,68px);display:grid;grid-template-columns:repeat(3,var(--d));grid-template-rows:repeat(3,var(--d));gap:3px}
+.pad button{pointer-events:auto;background:#132f479e;border:1px solid #ffffff66;font-size:clamp(1rem,3.5vh,1.6rem);border-radius:28%;touch-action:none}
+.pad button.on{background:#edb748;color:#153457}.pad button:first-child,.pad button:last-child{grid-column:2}.pad button:nth-child(2){grid-column:1}.pad button:nth-child(3){font-size:.82rem}
+@media(max-height:520px){footer{font-size:.77rem}.notes{font-size:.74rem}#brand{top:4vh;font-size:.92rem}#brand img{width:2rem}footer{bottom:3vh}.intro{margin:0 0 .65rem}h1{font-size:3.5rem}#play{padding:.45em 1.6em}#status{margin:.2rem 0 .6rem}}
+@media(max-width:700px){footer{right:7vw;bottom:58px}#controls{display:none}.notes{font-size:.75rem}#cover{background-position:55% center}footer{font-size:.85rem}.intro{max-width:20em}#pads{bottom:7vh;padding:0 3vw}.pad{--d:min(10vh,12vw)}}
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720" tabindex="0" aria-label="新郑实验高中校园游戏"></canvas>
+<section id="cover">
+<div id="brand"><img src="plane.svg" alt="">新郑实验高中</div>
+<main><h1>放学以后</h1>
+<p class="intro">穿过南大门，找齐 14 枚校园纪念章。</p>
+<div id="bar"><i style="width:2%"></i></div>
+<p id="status" role="status">正在加载校园…</p><button id="play" class="yellow" hidden>进入校园</button></main>
+<footer><span id="controls">WASD 移动　方向键调视角　连按两次 W 奔跑　M 地图　H 暂停</span>
+<span class="notes">网页版 __VERSION__　·　非官方校园游戏　·　<a href="credits.txt" target="_blank" rel="noopener">许可</a></span></footer>
+</section>
+<div id="pads" hidden><div class="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="Space">跳跃</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button></div>
+<div class="pad"><button data-key="ArrowUp">↑</button><button data-key="ArrowLeft">←</button><button data-key="KeyE">集章</button><button data-key="ArrowRight">→</button><button data-key="ArrowDown">↓</button></div></div>
+<aside id="update" role="status" hidden>校园有新版本<button class="yellow" id="refresh">更新并重进</button><button id="later">稍后</button></aside>
+<script src="game.js?v=__BUILD__"></script>
+<script>
+const build='__BUILD__', files=__FILES__;
+const $=s=>document.querySelector(s),canvas=$('#game'),statusText=$('#status'),play=$('#play');
+let touch=matchMedia('(pointer:coarse) and (hover:none)').matches,menuOpen=false;
+window.campusMenu=v=>{menuOpen=v;$('#pads').hidden=!touch||!started||v};
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){touch=true;campusMenu(menuOpen)}else if(e.pointerType==='mouse'&&e.target===canvas){touch=false;campusMenu(menuOpen)}},true);
+if(touch)$('#controls').textContent='建议横屏游玩　左侧移动　右侧调视角　点击小地图传送';
+let saved=true,started=false,ready=false;
+const rosterKey='xzsy.campus.npcs.v2';
+window.readLegacyRoster=()=>{try{return localStorage.getItem('xzsy.campus.npcs.v1')??''}catch{return ''}};
+window.readRoster=()=>{try{return localStorage.getItem(rosterKey)??''}catch{return ''}};
+window.writeRoster=ids=>{try{localStorage.setItem(rosterKey,JSON.stringify(ids));return true}catch{return false}};
+window.readPlayer=()=>{try{return localStorage.getItem('xzsy.campus.player.v1')??'6'}catch{return '6'}};
+window.writePlayer=i=>{try{localStorage.setItem('xzsy.campus.player.v1',String(i))}catch{}};
+const saveKey='xzsy.campus.stamps.v1';
+window.campusLoad=()=>{try{const v=JSON.parse(localStorage.getItem(saveKey)||'[]');return JSON.stringify(Array.isArray(v)?v:[])}catch{saved=false;return '[]'}};
+window.campusSave=v=>{try{localStorage.setItem(saveKey,JSON.stringify(v))}catch{saved=false}};
+const total=Object.values(files).reduce((n,f)=>n+f.bytes,0);
+let loaded=0;
+window.campusFetch=async file=>{
+ const meta=files[file];if(!meta)return fetch(file);
+ const r=await fetch(meta.path,{cache:'force-cache'});if(!r.ok)throw Error('无法下载游戏文件');
+ const count=new TransformStream({transform(data,c){
+  loaded+=data.length; const percent=Math.min(100,Math.floor(loaded*100/total));
+  $('#bar i').style.width=percent*.91+'%';
+  statusText.textContent=percent>=100?'正在准备三维场景…':'正在加载校园　'+percent+'%';
+  c.enqueue(data)
+ }});
+ return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')),{headers:{'content-type':file.endsWith('.wasm')?'application/wasm':'application/octet-stream','content-length':meta.size}})
+};
+function openGame(){if(!ready||started)return;started=true;$('#cover').hidden=true;canvas.focus();campusMenu(menuOpen)}
+function showReady(){
+ if(ready)return;ready=true;clearTimeout(timer);$('#bar').hidden=true;play.hidden=false;
+ let count=JSON.parse(campusLoad()).length;
+ statusText.textContent=!saved?'当前浏览器无法保存进度':(count?'已收集 '+count+' / 14 枚纪念章':'');play.textContent=count?'继续漫游':'进入校园';play.onclick=openGame;
+}
+function failure(err){if(ready)return;console.error(err);$('#bar').hidden=true;statusText.textContent='加载未完成，请检查网络，使用支持 WebGL 2 的新版浏览器。';play.textContent='重新加载';play.hidden=false;play.onclick=()=>location.reload()}
+const timer=setTimeout(()=>failure(Error('启动超时')),120000);
+try{
+ const engine=new Engine({...__CONFIG__,canvas,onPrint:s=>{console.log(s);if(s.includes('CAMPUS_READY'))showReady()},onPrintError:s=>console.error(s)});
+ if(!Engine.isWebGLAvailable(2)||!window.DecompressionStream)throw Error('WebGL 2 或解压功能不可用');
+ engine.startGame().catch(failure)
+}catch(e){failure(e)}
+window.addEventListener('keydown',e=>{
+ if(!started&&ready&&['Enter','KeyC','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){e.preventDefault();openGame()}
+ if(started&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown','Space','Tab'].includes(e.code))e.preventDefault()
+},true);
+function key(code,down){
+ const name=code.startsWith('Key')?code[3].toLowerCase():code==='Space'?' ':code;
+ canvas.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key:name,code,bubbles:true,cancelable:true}))
+}
+const held=new Map();
+for(const b of document.querySelectorAll('[data-key]')){
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.set(e.pointerId,b);b.classList.add('on');canvas.focus();key(b.dataset.key,true)};
+ b.onlostpointercapture=e=>{if(held.delete(e.pointerId)){b.classList.remove('on');key(b.dataset.key,false)}}
+}
+window.addEventListener('blur',()=>{for(const b of held.values()){key(b.dataset.key,false);b.classList.remove('on')}held.clear()});
+let last=build,checking=false;
+async function checkUpdate(){
+ if(checking||document.hidden)return;checking=true;
+ try{let r=await fetch('release.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.json();if(v.build&&v.build!==last){last=v.build;$('#update').hidden=false}}catch{}finally{checking=false}
+}
+$('#later').onclick=()=>{$('#update').hidden=true;canvas.focus()};
+$('#refresh').onclick=()=>location.replace(location.pathname+'?v='+encodeURIComponent(last));
+setInterval(checkUpdate,12000);document.addEventListener('visibilitychange',checkUpdate);
+</script>
+</body></html>
