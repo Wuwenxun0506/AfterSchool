@@ -1,22 +1,92 @@
 # 放学以后 · 新郑实验高中
 
-Godot 4.4.1 三维校园漫游。18 位角色、可选校园 NPC、14 枚纪念章。非官方个人练习作品。启动时会向 GitHub 查询最新正式版，离线可正常游玩。
+Godot 4.4.1 制作的卡通风三维校园漫游。回到新郑市实验高中，在南大门、办公楼、教学楼、湖心亭、操场、餐厅和宿舍之间自由行走，收集 14 枚校园纪念章；可切换 18 位角色、安排校园 NPC 出场，支持电脑键鼠、安卓触屏与可选网页版，最高 120 帧。非官方个人练习作品，启动时会向 GitHub 查询最新正式版，离线也可正常游玩。
 
 [下载最新版本](https://github.com/Wuwenxun0506/AfterSchool/releases/latest) · [操作说明](操作说明.txt)
 
+## 游戏截图
+
+| 第三人称漫游 · 湖心亭 | 高一教室 |
+| --- | --- |
+| ![湖心亭](preview/desktop.png) | ![高一教室](preview/classroom.png) |
+| 校园地图与传送 | 暂停与设置 |
+| ![校园地图](preview/map.png) | ![暂停与设置](preview/settings.png) |
+
+安卓触屏操作：左侧虚拟摇杆移动，推到底奔跑，右侧滑动调视角。
+
+![安卓触屏操作预览](preview/touch.png)
+
+## 功能一览
+
+### 三维校园探索
+
+- 卡通风格还原南大门「双地球」与校名石、办公楼、揽月楼、腾飞楼、博闻楼、笃行楼、求真楼、高一教室、西餐厅、东餐厅、湖心亭、运动场与看台、篮球场、乒乓球区、健身区、宿舍区、澡堂与公厕等建筑和场地。
+- 不只外观：可走进教室、教学楼的连接外廊与教师办公室、办公楼过厅、宿舍走廊与折返楼梯、餐厅、操场看台、湖心亭小桥等区域，室内有黑板、讲台、课桌、门窗、楼梯、电话亭等细节。
+- 程序化天空与云、动态阳光阴影、黄昏光照切换、雾效，以及 18 位角色各自的服装、发型、眼镜与背包造型。
+- 场景由 `build.py` 生成校园几何数据；建筑尺寸与部分室内陈设依据平面图、照片和视频估算，部分器材为外观模型。
+
+### 纪念章与地图传送
+
+- 14 枚校园纪念章：南大门、办公楼、揽月楼、腾飞楼、湖心亭、笃行楼、高一教室、西餐厅、运动场、篮球场、东餐厅、博闻楼、宿舍区、求真楼。
+- 走近金色星标后按 `E`（安卓点「收集」）收集；顶部显示收集进度与待收集状态，全部集齐有专属提示，进度自动保存。
+- 按 `M` 打开校园地图：可点击地点名称、编号或图钉，也可用方向键选择后回车前往；右侧列表显示已收集 / 待收集。
+- 除 14 个集章点外，另设 6 个不占编号的直达点：办公楼北侧、办公楼东棚、澡堂公厕、男生小院、操场小门、西厕所。
+- 左下角小地图实时显示周围建筑、道路、纪念章与当前朝向。
+
+### 角色与校园 NPC
+
+- 18 位可操作角色：张文杰、李洁、范皓文、刘子刚、张思凡、猴子、张若涵、牛天昊、王怡涵、乔浩宇、白鹏飞、敬佰炀、黄秋硕、刘怡然、陈宇航、乔志颖、张悦、鲁明洋；第一次进入默认使用张文杰。
+- 按 `C` 或点击「切换角色」：头像网格选择，`↑ ↓` 预览、`← →` 转身、数字键 1–9 直选、回车确认、`Esc` 取消；切换保留当前位置与纪念章，并记住最近一次使用的角色。
+- 按 `N` 或点击「校园 NPC」：勾选想遇见的同学（全选 / 清空 / 空格勾选），当前角色自动排除；保存后校园中最多有 17 位 NPC 沿各自路线散步，头顶显示姓名。
+
+### 视角与操作
+
+**电脑端**
+
+- 进入漫游后鼠标指针自动隐藏并锁定，移动鼠标转动视角；滚轮拉近或拉远第三人称镜头（3.2–8.4 米）；按住 `Alt` 临时显示鼠标指针以点选界面，松开恢复。
+- `WASD` 移动，0.3 秒内连按两次 `W` 并按住奔跑（或按住 `Shift`），空格跳跃，方向键也可转向与抬头 / 低头。
+- `V` 第一 / 第三人称切换，`T` 白天 / 黄昏切换，`B` 音效开关，`M` 校园地图，`R` 回到南大门，`E` 收集纪念章。
+- `Tab` 隐藏或显示界面与星标，`F11` 全屏 / 窗口，`H` 或 `Esc` 暂停，`Q` 退出游戏。
+- 暂停面板可切换人称、时间、音效、全屏、地图、回南门、切换角色、校园 NPC，并可用滑块、`− / +` 或 `← →` 调整**鼠标灵敏度**（0.2×–3.0×，步进 0.1×）。
+
+**安卓端**
+
+- 横屏游玩：左侧虚拟摇杆移动，推到底奔跑，右侧空白区域滑动转动视角，点按「跳跃」跳跃；走近星标后点「收集」，顶部按钮切换角色、校园 NPC、人称与暂停。
+- 暂停面板显示「视角灵敏度」，同时作用于右侧滑动转向；可拖动滑块或点按 `− / +`，与电脑端共用 0.2×–3.0× 范围并自动保存。
+- 支持系统返回键暂停，面板与按钮均针对触屏点按设计。
+
+**其他**
+
+- 暂停、打开地图、切换角色或出现更新提示时鼠标指针自动出现；更新提示可稍后关闭或前往下载。
+- 可选网页版沿用同一套逻辑：桌面浏览器使用 Pointer Lock 锁定鼠标，触屏设备显示虚拟摇杆。
+
+### 画面与性能
+
+- 目标帧率上限 120 帧；电脑端使用 120 Hz 物理步进，镜头与角色移动同步。
+- 安卓端按屏幕实际刷新率（60 / 90 / 120 Hz）匹配物理频率与自适应目标，需在手机系统里开启高刷新率模式。
+- 安卓画质策略：关闭 MSAA；阴影图集 2048、方向光 2 段分割、阴影距离 72 米；3D 分辨率从 0.72× 起步并在 0.50×–0.90× 间按帧率自动调节（低于目标 87.5% 降档，高于 98% 缓升）；HUD 以 30 Hz 重绘。
+- 使用 Godot Compatibility 渲染器（OpenGL 3.3 / OpenGL ES 3.2），兼容老显卡与多数安卓设备。
+
+### 存档与更新
+
+- 自动保存到本机 `user://`（Windows 位于 `%APPDATA%\Godot\app_userdata\放学以后 · 新郑实验高中\`）：纪念章 `tour.save`、当前角色 `player.txt`、NPC 名单 `npc_roster_v2.json`、灵敏度 `sensitivity.txt`；网页版存入浏览器 localStorage。各平台存档相互独立。
+- 启动时后台查询 GitHub Releases 最新版本，有新版本时可选择下载更新或稍后；网络不可用或被限流时自动回退，不影响离线游玩。
+
+## 平台与下载
+
 | 平台 | 文件 | 运行 |
-|---|---|---|
+| --- | --- | --- |
 | Windows x64 | AfterSchool-Windows.zip | 解压后打开 AfterSchool.exe |
 | 安卓 ARM64、x86_64 | AfterSchool-Android.apk | 安装后横屏运行。左侧移动，推到底跑，右侧滑动转向 |
 | Mac Apple 芯片、Intel | AfterSchool-macOS.zip | 解压后打开 .app。未做 Apple 公证，系统可能拦截 |
 
-![触屏操作预览](preview/touch.png)
-
 三个客户端本地运行，不需要原网站。各平台存档相互独立。更新时在 Releases 下载新版，安卓保留原应用并覆盖安装。仓库和安装包已公开，无需登录即可下载。请尊重同学隐私。
+
+可选网页构建使用 `Web/build_web.py` 和 `Web/offline.py`；将 `GODOT` 环境变量设为引擎路径后依次运行，产物仅保存到本地。
 
 ## 从源码运行
 
-安装 Python 3.12、NumPy、Godot 4.4.1 和对应的官方导出模板。在仓库根目录运行以下命令。首次运行以及修改建筑后都要生成 Campus/data。
+安装 Python 3.12+、NumPy、Godot 4.4.1 和对应的官方导出模板。在仓库根目录运行以下命令。首次运行以及修改建筑后都要生成 `Campus/data`（约 64 MB）。
 
 ```sh
 python -m pip install numpy
@@ -25,9 +95,9 @@ godot --headless --path Campus --import
 godot --path Campus
 ```
 
-## 构建
+## 构建与导出
 
-先创建 output 文件夹。Windows、macOS 和 Android 预设在 Campus/export_presets.cfg。安卓需要 JDK 17 和 Android SDK，编辑器中需设置这两项路径。手机端使用 Campus/campus.ttf 子集字体，新增汉字时需补充对应字形。第三方许可在 licenses。
+先创建 `output` 文件夹。Windows、macOS 和 Android 预设在 `Campus/export_presets.cfg`。安卓需要 JDK 17 和 Android SDK（Platform Tools、对应版本的 Platform 与 Build-Tools，并在编辑器中设置这两项路径）。手机端使用 `Campus/campus.ttf` 子集字体（Noto Sans SC，594 字），新增界面汉字时需补充对应字形。第三方许可见 `licenses/`。
 
 ```sh
 godot --headless --path Campus --export-release Windows
@@ -35,8 +105,25 @@ godot --headless --path Campus --export-release macOS
 godot --headless --path Campus --export-release Android
 ```
 
-安卓预设先导出 unsigned.apk。在原签名电脑以原 Windows 用户设置 ANDROID_HOME 后执行 tools/sign.ps1，生成并验证签名 APK。签名文件位于本机 LocalAppData 下的 AfterSchool-Signing，切勿提交。换机前需安全备份密钥和可恢复的密码，Windows 加密的 XML 不能直接跨机使用。新密钥无法覆盖原应用。发版需递增 Android version/code 和版本号。
+安卓预设默认先导出 unsigned.apk。在原签名电脑以原 Windows 用户设置 `ANDROID_HOME` 后执行 `tools/sign.ps1`，生成并验证签名 APK。签名文件位于本机 LocalAppData 下的 `AfterSchool-Signing`，切勿提交。换机前需安全备份密钥和可恢复的密码，Windows 加密的 XML 不能直接跨机使用。新密钥无法覆盖原应用。发版需递增 Android version/code 和版本号。本地调试可在导出预设或副本中启用 `package/signed=true`，配合调试密钥导出可安装的测试包。
 
-可选网页构建使用 Web/build_web.py 和 Web/offline.py。将 GODOT 环境变量设为引擎路径后依次运行，产物仅保存到本地。
+## 测试
 
-测试触屏可运行 godot --path Campus --script res://../tools/touch_test.gd -- touch 。Windows 可执行文件带 -- cast 参数可逐一验证角色。
+- 触屏模式（无需真机）：`godot --path Campus --script res://../tools/touch_test.gd -- touch`，会进入触屏界面并验证摇杆、转向与地图点按。
+- 其他命令行参数：`-- touch` 以安卓触屏方式启动游戏，`-- entrance` 从校园入口开始，`-- check` 运行内置路线与交互校验，`-- cast` 逐一验证角色（Windows 可执行文件同样支持这些参数）。
+
+## 目录结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `Campus/` | Godot 工程：`main.gd` 主流程与输入、`overlay.gd` HUD / 地图 / 暂停面板、`player.gd` 与 `student.gd` 角色建模和动画、`cast_menu.gd` 角色与 NPC 面板、字体、音效与导出预设 |
+| `build.py` | 校园几何、碰撞与光照数据生成器，输出到 `Campus/data/` |
+| `tools/` | 触屏测试脚本、安卓签名脚本 |
+| `Web/` | 可选网页构建脚本与封面素材 |
+| `preview/` | README 与发布页使用的游戏截图 |
+| `licenses/` | Godot 与 Noto 字体许可文本 |
+
+## 许可与声明
+
+- 引擎与第三方许可：`licenses/Godot-LICENSE.txt`、`licenses/Noto-LICENSE.txt`（`Campus/campus.ttf` 为 Noto Sans SC 子集，遵循 SIL Open Font License）。
+- 本作是非官方个人练习作品，与学校官方无关；校园布局、建筑与人物形象为卡通化再创作，部分房间仅做外观或保留空房，尺寸与陈设存在估算。请尊重同学隐私。
