@@ -46,6 +46,9 @@ const TIME=Rect2(172,57,65,34)
 const MINIMAP=Rect2(26,516,190,177)
 const STAMPS=Rect2(1036,26,216,49)
 const COLLECT=Rect2(977,97,275,46)
+const MINIMAP_MOBILE=Rect2(1064,26,190,177)
+const STAMPS_MOBILE=Rect2(26,648,216,46)
+const COLLECT_MOBILE=Rect2(770,97,275,46)
 const RESUME=Rect2(410,568,259,48)
 const EXIT=Rect2(681,568,189,48)
 const OPTIONS=[KEY_V,KEY_T,KEY_B,KEY_F11,KEY_M,KEY_R]
@@ -66,6 +69,9 @@ static func sens_x(v):
 	return 630+(clampf(v,SENS_MIN,SENS_MAX)-SENS_MIN)/(SENS_MAX-SENS_MIN)*186.
 static func sens_at(x):
 	return snappedf(clampf((x-630)/186.,0.,1.)*(SENS_MAX-SENS_MIN)+SENS_MIN,SENS_STEP)
+func minimap_rect():return MINIMAP_MOBILE if game.handheld else MINIMAP
+func stamps_rect():return STAMPS_MOBILE if game.handheld else STAMPS
+func collect_rect():return COLLECT_MOBILE if game.handheld else COLLECT
 func can_collect():
 	return game.timer<=0 and game.nearest>=0 and not game.visited.has(game.nearest)
 func destination(pt):
@@ -94,8 +100,8 @@ func button_key(pt):
 		if VIEW.has_point(pt):return KEY_V
 		if SETTINGS.has_point(pt):return KEY_H
 		if TIME.has_point(pt):return KEY_T
-		if MINIMAP.has_point(pt) or STAMPS.has_point(pt):return KEY_M
-		if can_collect() and COLLECT.has_point(pt):return KEY_E
+		if minimap_rect().has_point(pt) or stamps_rect().has_point(pt):return KEY_M
+		if can_collect() and collect_rect().has_point(pt):return KEY_E
 	return KEY_NONE
 func button(b,title,primary=false):
 	var hot=b.has_point(get_local_mouse_position())
@@ -339,31 +345,37 @@ func _draw():
 		place=["东餐厅 1F","东餐厅 2F","三楼礼堂"][clampi(floori((game.body.position.y+.1)/3.6),0,2)]
 	label(57,81,place,23)
 	label(174,79,"黄昏" if game.evening else "晴",15,PAPER if TIME.has_point(get_local_mouse_position()) else GOLD,60)
-	card(1036,26,216,49,Color("365569") if STAMPS.has_point(get_local_mouse_position()) else DARK,14)
-	label(1054,57,"★",21,GOLD)
-	label(1084,56,"校园纪念章",16)
-	label(1178,57,"%02d / %02d"%[game.visited.size(),game.sites.size()],16,GOLD)
-	card(26,516,190,177,Color("365569") if MINIMAP.has_point(get_local_mouse_position()) else DARK,17)
-	var origin=Vector2(121,591)
+	var stamps=stamps_rect()
+	card(stamps.position.x,stamps.position.y,stamps.size.x,stamps.size.y,Color("365569") if stamps.has_point(get_local_mouse_position()) else DARK,14)
+	label(stamps.position.x+18,stamps.position.y+31,"★",21,GOLD)
+	label(stamps.position.x+48,stamps.position.y+30,"校园纪念章",16)
+	label(stamps.position.x+142,stamps.position.y+31,"%02d / %02d"%[game.visited.size(),game.sites.size()],16,GOLD)
+	var mini=minimap_rect()
+	card(mini.position.x,mini.position.y,mini.size.x,mini.size.y,Color("365569") if mini.has_point(get_local_mouse_position()) else DARK,17)
+	var origin=mini.position+Vector2(95,75)
 	for r in [[-85,-94.7,50,62,"206c5b"],[-85,-94.7,47,59,"449a88"],[82,-110,17.6,32,"506170"],[36,-95.5,72,6,"506170"],[-155,-53,55,115,"c52b39"],[-155,-53,43,103,"40755c"],[-117,-56.5,10,13,"edb942"],[-117,-43,10,14,"bc4551"],[-117,-29.5,10,13,"3692ce"],[-155,24.5,42,27,"328d9b"],[-187,27,16,21,"ba7458"],[-110,-42.225,2,43.37,"206c5b"],[-110,11.52,2,57.96,"206c5b"],[-155.5,40.5,91,2,"206c5b"],[-201,-42.59,2,166.18,"206c5b"],[-155.5,-125.68,91,2,"206c5b"],[42,-41,23,29,"35899a"],[-91,12.5,58,8,"506170"],[14,13,152,10,"506170"],[86,20,8,15,"506170"],[104,24.5,36,6,"506170"],[-105,-46,8,124,"506170"],[-5,41,241,8,"506170"],[-5,-14,241,8,"506170"],[-5,-65,241,8,"506170"],[60,-4,8,239,"506170"],[-63,-4,8,239,"506170"]]:
-		var rc=Rect2(origin+(Vector2(r[0]-r[2]*.5,r[1]-r[3]*.5)-me)*.87,Vector2(r[2],r[3])*.87).intersection(Rect2(36,527,170,129))
+		var rc=Rect2(origin+(Vector2(r[0]-r[2]*.5,r[1]-r[3]*.5)-me)*.87,Vector2(r[2],r[3])*.87).intersection(Rect2(mini.position.x+10,mini.position.y+11,170,129))
 		if rc.has_area():draw_rect(rc,Color(r[4]))
 	for r in game.layout+YARD_WALL+[[-48,56.76,1.6,20.5],[-48,94,1.6,44],[82,-126,11,1.6],[37.6,92.7,1.35,46.6],[35.2,61.3,2.6,1.32],[45.32,115,15.42,1.49]]:
 		var p=origin+(Vector2(r[0],r[1])-me)*.87
-		var rect=Rect2(p-Vector2(r[2],r[3])*.435,Vector2(r[2],r[3])*.87).intersection(Rect2(36,527,170,129))
+		var rect=Rect2(p-Vector2(r[2],r[3])*.435,Vector2(r[2],r[3])*.87).intersection(Rect2(mini.position.x+10,mini.position.y+11,170,129))
 		if rect.has_area():draw_rect(rect,Color("aa8772"))
 	for j in range(game.sites.size()):
 		var p=origin+(Vector2(game.sites[j][4],game.sites[j][5])-me)*.87
-		if Rect2(40,528,162,125).has_point(p):draw_circle(p,3.8,GREEN if game.visited.has(j) else GOLD)
+		if Rect2(mini.position.x+14,mini.position.y+12,162,125).has_point(p):draw_circle(p,3.8,GREEN if game.visited.has(j) else GOLD)
 	icon(origin,1.1)
-	label(185,546,"北",13,PAPER)
-	label(44,681,"M    校园地图",16)
-	label(175,681,"↗",18,GOLD)
+	label(mini.position.x+159,mini.position.y+30,"北",13,PAPER)
+	if game.handheld:
+		label(mini.position.x,mini.position.y+196,"校园地图  ↗",15,SOFT,190)
+	else:
+		label(44,681,"M    校园地图",16)
+		label(175,681,"↗",18,GOLD)
+	var notice=collect_rect()
 	if game.timer>0:
-		card(970,97,282,46,DARK)
-		label(970,127,game.toast,19,GOLD,282)
+		card(notice.position.x-7,notice.position.y,notice.size.x+7,46,DARK)
+		label(notice.position.x-7,notice.position.y+30,game.toast,19,GOLD,notice.size.x+7)
 	elif can_collect():
-		button(COLLECT,"E    收集  ·  "+game.sites[game.nearest][0])
+		button(notice,"E    收集  ·  "+game.sites[game.nearest][0])
 	if game.started and me.x< -33 and me.x> -67 and absf(me.y-69.5)<3.1 and sin(game.yaw)>.51:
 		card(426,29,428,43,DARK)
 		label(426,57,"穿过铁门，沿浅色步道左转前往求真楼",17,PAPER,428)
@@ -371,12 +383,11 @@ func _draw():
 		card(461,29,358,43,DARK)
 		label(461,57,"从校名石左侧或右侧进入校园",17,PAPER,358)
 	if game.handheld:
-		for center in [game.move_pad,game.look_pad,game.jump_at]:
+		for center in [game.move_pad,game.jump_at]:
 			var radius=104 if center==game.move_pad else 52
 			draw_circle(center,radius,Color("102c3e82"))
 			draw_arc(center,radius,0,TAU,64,Color("ffffff80"),2,true)
 		draw_circle(game.move_pad+game.stick*74,33,Color("fff9e8bf"))
-		label(1020,473,"转向",23,PAPER,140)
 		label(817,545,"跳跃",23,PAPER,140)
 		if not game.started:
 			card(328,24,624,50,DARK,15)

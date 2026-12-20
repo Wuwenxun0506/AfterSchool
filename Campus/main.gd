@@ -171,7 +171,7 @@ func _ready():
 		elif not IS_WEB:Engine.physics_ticks_per_second=120
 	if handheld:
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
-		get_viewport().scaling_3d_scale=.72
+		get_viewport().scaling_3d_scale=.95
 		RenderingServer.directional_shadow_atlas_set_size(2048,true)
 		get_tree().quit_on_go_back=false
 	font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","DengXian","SimHei"])
@@ -765,8 +765,7 @@ var handheld=OS.has_feature("android") or OS.has_feature("ios") or OS.get_cmdlin
 var IS_WEB=OS.has_feature("web")
 const LOOK_SENS=.0024
 var fingers={}
-var move_pad=Vector2(377,526)
-var look_pad=Vector2(1090,465)
+var move_pad=Vector2(300,526)
 var stick=Vector2.ZERO
 var jump_at=Vector2(887,537)
 # True while Alt temporarily hands the cursor back to the HUD.
@@ -1032,10 +1031,10 @@ func tune_resolution(dt):
 	var vp=get_viewport()
 	var scale=vp.scaling_3d_scale
 	if fps<target*.875:
-		scale=maxf(.5,scale-.08)
+		scale=maxf(.65,scale-.08)
 		perf_hold=8.0
 	elif fps>target*.98 and perf_hold<=0.:
-		scale=minf(.9,scale+.03)
+		scale=minf(1.0,scale+.03)
 	perf_hold=maxf(0.,perf_hold-1.25)
 	if not is_equal_approx(scale,vp.scaling_3d_scale):vp.scaling_3d_scale=scale
 
