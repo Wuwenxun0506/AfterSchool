@@ -23,12 +23,12 @@ func test():
 	drag.index=1
 	drag.relative=Vector2(44,5)
 	game.touch_input(drag)
-	for i in 25:await physics_frame
+	for i in range(roundi(Engine.physics_ticks_per_second*.42)):await physics_frame
 	print("moved ",before-game.body.position.z," yaw ",game.yaw)
 	var ok=game.body.position.z<before-1 and game.yaw<-.1
 	touch(0,377,423,false)
 	touch(1,950,433,false)
-	touch(0,110,552,true)
+	touch(0,1159,100,true)
 	ok=ok and game.map_on and game.stick==Vector2.ZERO
 	print("TOUCH ",ok)
 	quit(0 if ok else 1)
