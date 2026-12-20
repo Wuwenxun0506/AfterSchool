@@ -76,42 +76,62 @@ const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
 
-func check_update():
+func check_update(fallback=false):
 	if not PACKAGES.has(OS.get_name()):return
 	var req=HTTPRequest.new()
 	add_child(req)
 	req.timeout=10
 	req.body_size_limit=512000
-	req.request_completed.connect(func(result,status,_headers,body):
+	var url="https://api.github.com/repos/"+REPO+"/releases/latest"
+	if fallback:
+		url="https://github.com/"+REPO+"/releases/latest"
+		req.max_redirects=0
+	req.request_completed.connect(func(result,status,headers,body):
 		req.queue_free()
-		if result!=HTTPRequest.RESULT_SUCCESS or status!=200:return
-		var info=JSON.parse_string(body.get_string_from_utf8())
-		var newer=release_version(info,VERSION,PACKAGES[OS.get_name()])
+		var newer=""
+		if fallback:
+			newer=redirect_version(status,headers,VERSION)
+		elif result==HTTPRequest.RESULT_SUCCESS and status==200:
+			newer=release_version(JSON.parse_string(body.get_string_from_utf8()),VERSION,PACKAGES[OS.get_name()])
+		else:
+			check_update(true)
+			return
 		if newer=="":return
 		while picker.visible:await get_tree().process_frame
 		available=newer
-		if available!="":
-			clear_touch()
-			clear_sprint()
-			hud.queue_redraw()
+		clear_touch()
+		clear_sprint()
+		hud.queue_redraw()
 	)
-	if req.request("https://api.github.com/repos/"+REPO+"/releases/latest",["User-Agent: AfterSchool/"+VERSION])!=OK:
+	if req.request(url,["User-Agent: AfterSchool/"+VERSION])!=OK:
 		req.queue_free()
+		if not fallback:check_update(true)
 
-static func release_version(info,current,package):
-	if not info is Dictionary or info.get("draft",true) or info.get("prerelease",true):return ""
-	var tag=info.get("tag_name","")
+static func redirect_version(status,headers,current):
+	if status not in [301,302,303,307,308]:return ""
+	var prefix="https://github.com/"+REPO+"/releases/tag/"
+	for header in headers:
+		if header.to_lower().begins_with("location:"):
+			var location=header.substr(9).strip_edges()
+			if location.begins_with(prefix):return newer_tag(location.substr(prefix.length()),current)
+	return ""
+
+static func newer_tag(tag,current):
 	if not tag is String or not tag.begins_with("v"):return ""
 	var parts=tag.substr(1).split(".")
-	if parts.size()!=3 or not info.get("assets") is Array:return ""
+	if parts.size()!=3:return ""
 	var delta=0
 	var local=current.split(".")
 	for i in 3:
 		if str(int(parts[i]))!=parts[i] or int(parts[i])<0:return ""
 		if delta==0:delta=int(parts[i])-int(local[i])
-	if delta<=0:return ""
+	return tag.substr(1) if delta>0 else ""
+
+static func release_version(info,current,package):
+	if not info is Dictionary or info.get("draft",true) or info.get("prerelease",true):return ""
+	if not info.get("assets") is Array:return ""
 	for asset in info.assets:
-		if asset is Dictionary and asset.get("name")==package and asset.get("state")=="uploaded":return tag.substr(1)
+		if asset is Dictionary and asset.get("name")==package and asset.get("state")=="uploaded":return newer_tag(info.get("tag_name",""),current)
 	return ""
 
 func update_input(e):
