@@ -610,7 +610,7 @@ office_passage()
 
 rooms=[]
 panes=[]
-def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False):
+def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False,facade='cf7867',opening=None):
  # Local a runs along the wall. Positive b points away from the room.
  def bounds(a,b,h,w,d,t):
   if along_x:return (x+a,y+h,z+b*normal,w,t,d)
@@ -618,7 +618,7 @@ def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False):
  def part(a,b,h,w,d,t,c):
   box(*bounds(a,b,h,w,d,t),c)
  def masonry(a,h,w,t):
-  part(a,0,h,w,.2,t,'cf7867' if outer else 'f2e8d5')
+  part(a,0,h,w,.2,t,facade if outer else 'f2e8d5')
   if outer:part(a,-.107,h,w,.017,t,'f2e8d5')
  # Glass and frame stop movement and the follow camera. Only draw masonry outside the openings.
  hit(*bounds(0,0,1.68,length,.2,3.36))
@@ -626,6 +626,7 @@ def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False):
  lo,hi=3.36/3,2.70
  mid=(hi+lo)/2; height=hi-lo; pitch=length/bays
  pier=.56 if outer else .64
+ if opening: pier=pitch-opening
  width=pitch-pier
  frame='40596c'
  masonry(0,lo/2,length,lo)
@@ -647,7 +648,7 @@ def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False):
   part(a,0,lo-.029,width+.15,.35,.065,frame)
   part(a,-.105,lo-.102,width+.08,.084,.075,'beaf9e')
 
-def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclosed=False,mirror=False,floors=5,sign_over_flight=False):
+def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclosed=False,mirror=False,floors=5,sign_over_flight=False,open_end=False):
  assert sum((east,north,west))<=1
  along_x=east or west
  direction=-1 if (north or west) else 1
@@ -660,28 +661,36 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
  def rail(a,b,h,aa,bb,hh,r,c):
   pipe(pt(a,b,h),pt(aa,bb,hh),r,c)
  mid=width/2
- front=1.68
- back=depth-2.05
+ front=.28 if open_end else 1.68
+ back=depth-(1.64 if open_end else 2.05)
  run=back-front
  wall='f2e8d5';teal='326577';trim='364e5e';oak='aa663d';metal='718991'
  heading=-90*direction if along_x else (0 if north else 180)
  # Terminate the sides, roof and landings inside the rear wall, clear of its outer face.
  rear=depth-.1
- for a in (.078,width-.078):
-  slab(a,rear/2,height/2,.156,rear,height,wall,True)
- if enclosed:
-  # Interior stairwells have solid rear walls, with a stone dado on the dining side.
-  slab(mid,rear,height/2,width,.2,height,wall,True)
-  slab(mid,front/2,height-.16,width,front,.28,wall,True)
+ if open_end:
+  # Flush with the corridor. Leave both flights visible, with an open rail at the void.
+  slab(mid,rear,height/2,width,.2,height,'ce7565',True)
+  slab(mid,rear-.11,height/2,width,.025,height,wall)
+  rail(mid,front,.98,width-.10,front,.98,.046,oak)
+  for a in (mid+.04,width-.1):rail(a,front,.06,a,front,.98,.043,trim)
+  hit(*pt(mid*1.5,front,.51),mid,.94,.09)
  else:
-  slab(mid,rear,.93,width,.2,1.86,'cf7867',True)
-  slab(mid,rear,height-.87,width,.2,1.74,'cf7867',True)
- slab(mid,(front+rear)/2,height-.16,width,rear-front,.28,wall,True)
- # No passage beneath the first return flight. Keep the landing clear.
- slab(mid*1.5,(front+back)/2,.89,mid,run,1.78,wall,True)
- slab(mid*1.5,front+.08,1.66,mid,.16,3.32,wall,True)
- slab(mid*1.5,front-.014,1.66,mid-.46,.04,.93,teal)
- sign(*pt(mid*1.5,front-.044,1.66),'注 意 脚 下',.28,white,heading)
+  for a in (.078,width-.078):
+   slab(a,rear/2,height/2,.156,rear,height,wall,True)
+  if enclosed:
+   # Interior stairwells have solid rear walls, with a stone dado on the dining side.
+   slab(mid,rear,height/2,width,.2,height,wall,True)
+   slab(mid,front/2,height-.16,width,front,.28,wall,True)
+  else:
+   slab(mid,rear,.93,width,.2,1.86,'cf7867',True)
+   slab(mid,rear,height-.87,width,.2,1.74,'cf7867',True)
+  slab(mid,(front+rear)/2,height-.16,width,rear-front,.28,wall,True)
+  # No passage beneath the first return flight. Keep the landing clear.
+  slab(mid*1.5,(front+back)/2,.89,mid,run,1.78,wall,True)
+  slab(mid*1.5,front+.08,1.66,mid,.16,3.32,wall,True)
+  slab(mid*1.5,front-.014,1.66,mid-.46,.04,.93,teal)
+  sign(*pt(mid*1.5,front-.044,1.66),'注 意 脚 下',.28,white,heading)
  # Keep the narrow well between the two rails impassable.
  hit(*pt(mid,(front+back)/2,height/2),run if along_x else .1,height,.1 if along_x else run)
  for j in range(floors):
@@ -689,24 +698,31 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
   X,_,Z=pt(0 if mirror else width,depth,0)
   rooms.append([min(x,X),min(z,Z),max(x,X),max(z,Z),j,'楼梯间',[]])
   slab(mid,front/2,y-.126,width,front,.252,'e1ddd4' if enclosed else 'dfd6c5',True)
-  if enclosed:
-   for h,tone,thickness in ((.435,'acc1bf',.87),(.065,'596b72',.13),(.88,'738f94',.036)):
-    for a in (-.012,width+.012):slab(a,depth/2,y+h,.035 if h==.435 else .048,depth,thickness,tone)
-    slab(mid,depth+.012,y+h,width,.035 if h==.435 else .048,thickness,tone)
-  slab(mid,.12,y+3.042,width,.24,.636,wall,True)
-  slab(mid,.018,y+2.734,width,.30,.087,trim)
-  label_x=mid*.5 if sign_over_flight and j==0 else mid
-  slab(label_x,-.046,y+3.02,2.71,.11,.467,teal)
-  sign(*pt(label_x,-.114,y+3.02),'楼 梯    /    '+str(j+1)+' F',.298,white,heading)
-  slab(mid,.97,y+3.245,1.82,.183,.095,'fff8d0')
-  for a in (.17,width-.17):
-   slab(a,.102,y+1.36,.132,.283,2.72,trim,True)
-   slab(a,front/2,y+.437,.055,front,.874,'a2c1be')
+  if open_end:
+   slab(mid,rear-.16,y+2.88,1.52,.45,.05,teal)
+   sign(*pt(mid,rear-.20,y+2.88),str(j+1)+' F',.28,white,heading)
+  else:
+   if enclosed:
+    for h,tone,thickness in ((.435,'acc1bf',.87),(.065,'596b72',.13),(.88,'738f94',.036)):
+     for a in (-.012,width+.012):slab(a,depth/2,y+h,.035 if h==.435 else .048,depth,thickness,tone)
+     slab(mid,depth+.012,y+h,width,.035 if h==.435 else .048,thickness,tone)
+   slab(mid,.12,y+3.042,width,.24,.636,wall,True)
+   slab(mid,.018,y+2.734,width,.30,.087,trim)
+   label_x=mid*.5 if sign_over_flight and j==0 else mid
+   slab(label_x,-.046,y+3.02,2.71,.11,.467,teal)
+   sign(*pt(label_x,-.114,y+3.02),'楼 梯    /    '+str(j+1)+' F',.298,white,heading)
+   slab(mid,.97,y+3.245,1.82,.183,.095,'fff8d0')
+   for a in (.17,width-.17):
+    slab(a,.102,y+1.36,.132,.283,2.72,trim,True)
+    slab(a,front/2,y+.437,.055,front,.874,'a2c1be')
   for a in (mid*.5,mid*1.5):
    slab(a,front-.185,y+.008,mid-.37,.17,.016,'d7a059')
   if j==floors-1:
    # Guard the void where there is no next flight.
-   slab(mid*.5,front-.06,y+.44,mid,.12,.88,teal,True)
+   if open_end:
+    hit(*pt(mid*.5,front-.06,y+.44),mid,.88,.12)
+    for a in (.12,mid-.05):rail(a,front-.06,y,a,front-.06,y+.94,.042,trim)
+   else:slab(mid*.5,front-.06,y+.44,mid,.12,.88,teal,True)
    rail(.15,front-.06,y+.94,mid,front-.06,y+.94,.064,oak)
    break
   if not enclosed:
@@ -1147,50 +1163,128 @@ arch(0,3.98,-29.88,5.24,7)
 for s in [-1,1]:
  pad(s*19,-24,19,10,'8cb85e',.03)
  hedge(s*19,-20,18,1.25)
-plan.append([-83,-40,31,36])
-box(-83,7.94,-40,31,7.68,36,'e7c99d',True)
-box(-83,11.95,-40,31.45,.36,36.47,'9bc8d6')
-box(-83,3.99,-40,31.38,.26,36.37,cream)
-box(-83,2,-57.8,31,4,.39,cream,True)
-for s in (-1,1):
- box(-83+9*s,2,-22.2,13,4,.4,'eacaa9',True)
- box(-83+15.34*s,2,-40,.32,4,36,cream,True)
- for j in range(3):
-  y=2+j*3.91
-  for i in range(4):
-   window(-83+s*(4.4+i*3.02),y,-22,2.12,2.01)
-  for i in range(9):
-   box(-83+15.54*s,y,-55+i*3.8,.11,2,2.45,'628ca3')
-   if j==0:box(-83+15.12*s,y,-55+i*3.8,.06,2.3,2.9,'b1dfeb')
- box(-83+s*2.39,1.63,-22,.24,3.26,.61,navy,True)
-box(-83,3.84,-21.24,7.61,1.43,2.02,wine)
-sign(-83,3.81,-20.19,'西 餐 厅',.96,cream)
-pad(-83,-40,30.5,35.81,'d9d6cc',.084)
-for x in [-96,-92,-88,-78,-74,-70]:
- for i in range(8):
-  z=-26-i*3.34
-  box(x,.81,z,2.55,.09,.76,'b5c6c9')
-  for s in [-1,1]:
-   box(x+s*1.04,.41,z,.12,.8,.71,stone)
-   box(x,.27,z+s*.75,2.34,.09,.08,stone)
-   for t in [-1,0,1]:
-    pole(x+t*.87,.1,z+s*.74,.39,.062,stone)
-    pole(x+t*.87,.47,z+s*.74,.079,.231,'34a4d0' if (t+i)%2 else 'ee8b38')
-  hit(x,.45,z,2.55,.88,1.82)
-for x in [-94,-86,-80,-72]:
- for z in [-31,-41,-51]:
-  box(x,1.97,z,.54,3.95,.54,white,True)
-  box(x,2.39,z+.289,.41,.74,.04,red)
-  box(x,3.38,z+1,2.4,.11,.25,'fffde3')
-  box(x,3.7,z,1,.31,12,cream)
-for i,label in enumerate(['面 食','家常菜','烩 面','米 饭','炒 菜','汤 粥']):
- x=-95.5+i*5
- box(x,1.86,-54,4.92,3.72,.45,cream,True)
- panel(x,2,-53.71,4.33,1.7,'567886')
- panel(x,3.27,-53.69,4.62,.76,red)
- sign(x,3.28,-53.59,label,.54,cream)
- box(x,1.12,-53.34,5,.18,1.23,stone)
- for j in range(-2,3):pole(x+j*.88,1.24,-53.16,.11,.27,pick(['fe9841','f7e780','70a35c']))
+# West dining hall. Keep both stairs facing the south entrance.
+def west_steps(x,side):
+ # Two straight flights in line with the entrance, open at the front and sides.
+ def guard(X,z0,z1,h0,h1):
+  for h,r,tone in [(1.02,.049,'744631'),(.52,.025,'4b6874'),(.24,.025,'4b6874')]:
+   pipe((X,h0+h,z0),(X,h1+h,z1),r,tone)
+  count=ceil(abs(z1-z0)/.68)
+  for k in range(count+1):
+   t=k/count
+   pole(X,h0+(h1-h0)*t,z0+(z1-z0)*t,1.02,.036,'445a66',6)
+  hit(X,(h0+h1)/2+.51,(z0+z1)/2,.092,abs(h1-h0)+1.02,abs(z1-z0))
+ for start,y in [(-22.02,.06),(-27.32,1.86)]:
+  stairs.append([x,5.1,start,start-3.9,y,y+1.8,False])
+  for k in range(12):
+   z=start-(k+.5)*.325
+   top=y+(k+1)*.15
+   box(x,top-.18,z,5.1,.36,.325,'b6b1aa')
+   box(x,top-.024,z,5.12,.048,.34,'e5e2d6')
+   pad(x,z+.115,5,.045,'706558',top+.002)
+  for a in (-1,1):
+   inset=.22 if y<1 else 0.
+   guard(x+a*2.47,start-inset,start-3.9,y+inset*1.8/3.9,y+1.8)
+   pipe((x+a*2.25,y-.19,start),(x+a*2.25,y+1.61,start-3.9),.129,'556875',N=6)
+ box(x,1.72,-26.62,5.1,.28,1.4,'e5e2d6',True)
+ for a in (-1,1):
+  guard(x+a*2.47,-25.92,-27.32,1.86,1.86)
+  box(x+a*2.24,.83,-26.62,.21,1.66,.24,'677c81',True)
+ guard(x-side*2.61,-22.2,-31.22,3.66,3.66)
+ # Open rail keeps the underside of the low flight clear.
+ guard(x-side*2.61,-22.2,-27.9,.06,.06)
+ # The only break in the facade is the ground-floor opening at the first tread.
+ for a in (-1,1):
+  box(x+a*2.18,1.57,-22.1,.74,3.14,.2,'eacaa9',True)
+  box(x+a*1.815,1.53,-22.1,.08,3.06,.26,cream)
+  pole(x+a*1.73,.12,-22.16,1.1,.05,'445a66')
+  pipe((x+a*1.73,1.2,-22.16),(x+a*2.47,1.52,-23),.048,'744631')
+ box(x,3.36,-22.1,5.1,.6,.2,'eacaa9',True)
+ box(x,3.36,-21.975,3.7,.51,.105,'157258' if side<0 else 'a13d30')
+ sign(x,3.36,-21.91,'二 楼   /   '+('清 真 窗 口' if side<0 else '普 通 窗 口'),.292,white)
+ glazed_wall(x,-22.1,3.66,True,1,5.1,2,facade='eacaa9')
+ box(x,7.12,-22.1,5.1,.24,.28,cream)
+ for y in (.06,3.66):
+  glazed_wall(x+side*2.45,-26.61,y,False,side,9.22,2,facade='eacaa9')
+  box(x+side*2.45,y+3.48,-26.61,.26,.24,9.22,cream)
+ for z in (-24.4,-29.6):box(x,6.93,z,2.1,.11,.23,'fffce6')
+
+def west_hall():
+ plan.append([-83,-40,37.6,36])
+ for side in (-1,1):west_steps(-83+side*16.25,side)
+ for j in range(2):
+  y=.06+j*3.6
+  for z,d,w in [(-26.61,9.22,27.4),(-44.61,26.78,37.6)]:
+   box(-83,y-.12,z,w,.24,d,'e3ded2',True)
+  box(-83,y+1.68,-57.9,37.6,3.36,.2,cream,True)
+  box(-83,y+3.48,-57.9,37.68,.24,.28,cream)
+  box(-83,y+3.48,-22.1,27.4,.24,.28,cream)
+  for s in (-1,1):
+   glazed_wall(-83+s*8.1,-22.1,y,True,1,11.2,4,facade='eacaa9')
+   glazed_wall(-83+18.7*s,-44.61,y,False,s,26.78,7,facade='eacaa9')
+   box(-83+18.7*s,y+3.48,-44.61,.26,.24,26.78,cream)
+   for a in [5,9,14.5]:
+    for i in range(7):
+     if a>10 and i<3:continue
+     x=-83+s*a
+     z=-27.65-i*3.44
+     box(x,y+.75,z,2.54,.086,.76,'c7d8d8')
+     for t in (-1,1):
+      box(x+t*1.04,y+.35,z,.12,.7,.71,stone)
+      box(x,y+.21,z+t*.75,2.34,.09,.08,stone)
+      for u in (-1,0,1):
+       pole(x+u*.87,y,z+t*.74,.39,.062,stone)
+       pole(x+u*.87,y+.41,z+t*.74,.079,.231,'34a4d0' if (u+i)%2 else 'ee8b38')
+     hit(x,y+.4,z,2.55,.8,1.82)
+   for a in (3,11.4):
+    for z in (-30,-40,-50):
+     x=-83+s*a
+     box(x,y+1.68,z,.46,3.36,.46,white,True)
+     box(x,y+2.16,z+.24,.36,.64,.03,red)
+     box(x,y+3.24,z,.65,.24,10,cream)
+   for z in (-24.7,-30,-35.3,-40.6,-45.9,-51.2):
+    for a in (6.8,15.6):
+     if a>12 and -36<z<-25:continue
+     box(-83+s*a,y+3.16,z,2.25,.095,.25,'fffce7')
+  if j:glazed_wall(-83,-22.1,y,True,1,5,2,facade='eacaa9')
+  else:
+   for s in (-1,1):box(-83+s*2.39,1.64,-22,.24,3.28,.52,navy,True)
+   box(-83,3.29,-22.1,5,.26,.2,cream,True)
+  for i,label in enumerate(['面 食','家常菜','烩 面','米 饭','炒 菜','汤 粥']):
+   x=-98+i*6
+   halal=j and i<3
+   tone='157258' if halal else 'b84432'
+   box(x,y+1.68,-54,6,3.36,.45,cream,True)
+   panel(x,y+1.68,-53.71,5.48,1.62,'537381')
+   panel(x,y+2.87,-53.69,5.94,.78,tone)
+   sign(x,y+2.87,-53.59,('清真 · ' if halal else '')+label,.48,white)
+   box(x,y+.54,-53.38,6,1.08,.8,'e3d5bc',True)
+   box(x,y+1.07,-53.34,6,.13,1.23,stone)
+   box(x,y+.82,-52.96,5.9,.105,.04,tone)
+   for a in (-1,1):
+    box(x+a*2.74,y+1.79,-53.21,.062,1.34,.07,'cad3d4')
+    box(x+a*2.68,y+.52,-52.967,.042,.95,.04,'b7ac9c')
+   box(x,y+2.4,-53.32,5.62,.076,.89,'aec2c5')
+   box(x,y+2.34,-53.13,5.18,.045,.12,'fff7de')
+   for k in range(-2,3):box(x+k*.94,y+1.153,-53.16,.82,.08,.66,'b3bbbe')
+   for k in range(-2,3):pole(x+k*.94,y+1.14,-53.16,.11,.27,pick(['fe9841','f7e780','70a35c']))
+  for s in (-1,1):box(-83+18.4*s,y+1.68,-54,.8,3.36,.45,cream,True)
+ # Retain the upper storey's silhouette.
+ box(-83,7.12,-40,37.6,.24,36,'f6f1e4',True)
+ box(-83,9.34,-40,37.6,4.2,36,'e7c99d',True)
+ box(-83,11.6,-40,38.06,.32,36.46,'9bc8d6')
+ for s in (-1,1):
+  for i in range(5):window(-83+s*(4.13+i*3.26),9.27,-22,2.38,2.04)
+  for i in range(9):box(-83+18.84*s,9.27,-55+i*3.8,.11,2,2.45,'628ca3')
+ box(-83,3.83,-21.24,7.61,1.37,2.02,wine)
+ sign(-83,3.83,-20.19,'西 餐 厅',.93,cream)
+
+state_before_west=R.getstate()
+west_hall()
+R.setstate(state_before_west)
+for _ in range(24):pick(glass)
+for _ in range(30):pick(range(3))
+
 # East canteen. Keep the old facade's random stream for the rest of campus.
 for _ in range(3*2*(12+7)):pick(glass)
 # Rotate both switchbacks into the hall. Entry is on the east, off the centre aisle.
@@ -1373,6 +1467,7 @@ for z in [-51,-37]:
   pole(x,.76,Z,.64,.024,pine,4)
   orb(x,1.39,Z,.16,.16,.16,pick(['ed4162','f07986','ffb3b1']),6,3)
 # x,z is the centre of the entrance facade. Rotate around it to face the campus.
+public_entries=[]
 def amenities(x,z,bath=False,east_facing=False):
  axis=-1 if east_facing else 1
  def X(u):return x+axis*u
@@ -1395,6 +1490,7 @@ def amenities(x,z,bath=False,east_facing=False):
  for s in (-1,1):
   color='ad5159' if s<0 else '326484'
   door=s*(half-1.52)
+  public_entries.append([x,Z(door),axis,s,z,half,H])
   B(12,H/2,s*(half-.13),24,H,.26,brickwall,True)
   for i in range(8):window(X(1.5+i*3),H-.94,Z(s*half),2.21,.86,axis*s,5)
   for v,d in [((half-2.5)/2,half-2.5),(half-.27,.54)]:
@@ -1476,15 +1572,17 @@ amenities(-85.8,sum(table_rows)/2,east_facing=True)
 def dorm_entry(x,z,s,name):
  # Two leaves opened inward, flanked by fixed glazed panels.
  frame='345164'
- box(x,3.081,z,6.4,.678,.2,brick,True)
- box(x,2.76,z,6.4,.11,.26,frame)
+ half=2.1 if name.startswith('男') else 3.2
+ pane=half-1.3
+ box(x,3.081,z,2*half,.678,.2,brick,True)
+ box(x,2.76,z,2*half,.11,.26,frame)
  for side in (-1,1):
-  X=x+side*2.25
-  hit(X,1.41,z,1.9,2.7,.16)
-  panes.append([X,1.52,z,1.9,2.37,.021])
-  box(X,.2,z,1.9,.28,.13,frame)
-  box(X,1.04,z,1.9,.086,.132,frame)
-  for k in range(3):box(x+side*(1.3+k*.925),1.41,z,.105,2.7,.145,frame)
+  X=x+side*(1.3+pane/2)
+  hit(X,1.41,z,pane,2.7,.16)
+  panes.append([X,1.52,z,pane,2.37,.021])
+  box(X,.2,z,pane,.28,.13,frame)
+  box(X,1.04,z,pane,.086,.132,frame)
+  for k in range(3):box(x+side*(1.3+k*(pane-.05)/2),1.41,z,.105,2.7,.145,frame)
   X=x+side*1.31
   Z=z-s*.62
   hit(X,1.39,Z,.105,2.66,1.26)
@@ -1499,6 +1597,162 @@ def dorm_entry(x,z,s,name):
  box(x,4.014,z+2.379*s,6.89,1.092,.372,'97383a')
  sign(x,4.037,z+2.609*s,name,.718,'ffe5ae',0 if s>0 else 180)
  pad(x,z,2.53,.34,'b6a694',.069)
+
+# One shared four-bunk mesh, instanced by wing and storey.
+bunk_groups=defaultdict(list)
+def bunk_model():
+ global model_key
+ model_key='bunks'
+ steel='48555b';edge='748389'
+ for side in (-1,1):
+  x=side*1.38
+  for end in (-1,1):
+   z=end*1.16
+   hit_x=x-side*.505
+   for a in (-1,1):
+    for b in (-1,1):
+     box(x+a*.475,1.08,z+b*.987,.06,2.16,.06,steel)
+     box(x+a*.475,2.162,z+b*.987,.065,.034,.065,edge)
+    box(x,1.92,z+a*.987,.98,.06,.048,steel)
+    for k in range(-2,3):box(x+k*.155,1.765,z+a*.987,.025,.31,.03,edge)
+   for h in (.415,1.57):
+    box(x,h,z,1,.085,2,steel)
+    box(x,h+.055,z,.91,.044,1.94,'d3a46f')
+    for k in range(7):pad(x,z+(k-3)*.27,.89,.26,['e0b783','d9ae7b','ebc798'][k%3],h+.079)
+   # Guard, pressed panel, and welded ladder at the centre gap.
+   box(hit_x,1.83,z+end*.22,.04,.31,1.31,'abb8b8')
+   for h in (1.67,2.):box(hit_x,h,z+end*.22,.053,.047,1.39,steel)
+   for k in (-1,0,1):box(hit_x,1.83,z+end*.22+k*.64,.057,.33,.032,edge)
+   for a in (-1,1):box(hit_x-side*.055,.97,z-end*.71+a*.22,.052,1.94,.05,steel)
+   for k in range(5):box(hit_x-side*.055,.29+k*.314,z-end*.71,.055,.044,.47,edge)
+  box(side*1.898,.079,0,.035,.158,5.58,steel)
+ for k in range(-3,4):pad(k*.59,0,.009,5.58,'bbbcb8',.005)
+ for k in range(-4,5):pad(0,k*.6,3.81,.009,'bbbcb8',.005)
+ for t in (-1,1):box(0,3.27,t*1.25,1.24,.09,.18,'fffde5')
+bunk_model()
+model_key=None
+
+def boys_wc(x,z,y,j,direction):
+ # A single recessed wash area. Across the central aisle are two equal, inward-facing entrances.
+ def B(u,h,v,w,t,d,c,solid=False):
+  box(x+u,y+h,z+direction*v,w,t,d,c,solid)
+ tile='f4f2e8';metal='82969b';joint='c2c6bf'
+ B(0,1.68,8.15,6.6,3.36,.2,'bf6b58',True)
+ B(0,1.68,8.03,6.44,3.36,.05,tile)
+ B(0,.012,4.885,6.44,.024,6.24,'d2cec1')
+ for n in range(-5,6):
+  B(n*.57,.026,4.885,.013,.006,6.24,'afa99e')
+  B(0,.026,4.885+n*.59,6.44,.006,.013,'afa99e')
+ for n in range(1,8):B(0,n*.42,7.998,6.44,.016,.024,joint)
+ for n in range(-7,8):B(n*.42,1.64,7.998,.013,3.28,.024,joint)
+ for s in (-1,1):
+  B(s*2.41,1.68,1.7,1.78,3.36,.17,tile,True)
+  B(s*2.41,.48,1.7,1.78,.96,.19,'adc6c1')
+  B(s*2.41,.08,1.7,1.78,.16,.22,'536775')
+  B(s*3.196,1.64,4.905,.044,3.28,6.23,tile)
+  for n in range(1,8):B(s*3.17,n*.42,4.895,.018,.014,6.21,joint)
+  for n in range(11):B(s*3.17,1.64,1.96+n*.56,.014,3.28,.014,joint)
+  # Door normals run along X. No glass or signs.
+  for v,d in ((2.72,2.04),(6.655,2.79)):B(s*1.51,1.68,v,.12,3.36,d,tile,True)
+  B(s*1.51,2.91,4.50,.12,.90,1.52,tile,True)
+  for v in (3.74,5.26):B(s*1.51,1.24,v,.18,2.48,.07,'546b71')
+  B(s*1.51,2.46,4.50,.18,.08,1.56,'546b71')
+  # Both open bays have their own clear approach from the side entrance.
+  for v in (2.73,6.64):
+   for dx in (-.47,.47):B(s*(2.37+dx),.091,v,.62,.123,1.67 if v<4 else 2.41,'c8bfad')
+   B(s*2.37,.04,v,.30,.025,1.67 if v<4 else 2.41,'514b46')
+   edge=3.60 if v<4 else 5.40
+   B(s*2.86,.86,edge,.62,1.66,.14,tile,True)
+   B(s*2.86,1.71,edge,.64,.05,.17,metal)
+   for h in (.44,.86,1.28):B(s*2.86,h,edge,.63,.014,.16,joint)
+  # Wash troughs face one another on the two side walls beside the doorways.
+  B(s*1.21,.67,2.72,.54,.19,1.72,'eceae1',True)
+  B(s*1.21,.775,2.72,.45,.027,1.62,'93b9bf')
+  B(s*.944,.79,2.72,.09,.23,1.72,tile)
+  for v in (1.9,3.54):B(s*1.21,.79,v,.53,.24,.084,tile)
+  for v in (2.12,3.29):B(s*1.24,.33,v,.13,.65,.14,metal)
+  B(s*1.39,1.18,2.72,.075,.074,1.72,metal)
+  B(s*1.39,1.68,1.85,.08,3.36,.08,metal)
+  for v in (2.33,3.13):
+   B(s*1.27,1.18,v,.31,.073,.071,'a6b6be')
+   B(s*1.14,1.117,v,.079,.163,.079,metal)
+   B(s*1.32,1.26,v,.06,.16,.06,metal)
+   B(s*1.32,1.36,v,.085,.05,.215,'367998')
+   B(s*1.14,.796,v,.11,.013,.108,'415458')
+ for v in (2.88,5.9):
+  B(0,3.24,v,1.6,.09,.29,'fffde5')
+  B(0,.037,v,.42,.02,.42,metal)
+  for n in range(6):B(-.15+n*.06,.049,v,.027,.01,.36,'404c50')
+ rooms.append([x-3.3,min(z+direction*1.7,z+direction*8.15),x+3.3,max(z+direction*1.7,z+direction*8.15),j,'卫生间',[]])
+
+
+
+def boys_block(x,z,facing,name):
+ plan.append([x,z,57.4,16.5])
+ # The stair occupies the penultimate bay, shifted one room towards the centre.
+ for side in (-1,1):
+  switchback_stair(x+side*22.8-1.7,z-facing*1.7,3.4,6.55,north=facing>0,mirror=side<0,enclosed=True,open_end=True)
+ for j in range(5):
+  y=.06+j*3.6
+  box(x,y-.12,z,57.4,.24,3.4,'e1dbce',True)
+  for side in (-1,1):
+   box(x+side*28.6,y+1.68,z,.2,3.36,16.5,'bf6b58',True)
+   box(x+side*28.49,y+1.68,z,.025,3.36,16.5,'f4f0e6')
+   box(x+side*28.6,y+3.48,z,.27,.24,16.5,'bf6b58')
+   box(x,y+3.48,z+side*8.15,57.4,.24,.27,'bf6b58')
+  for direction in (-1,1):
+   outer=z+direction*8.15
+   door=z+direction*1.7
+   mid=z+direction*4.925
+   if direction==facing:box(x,y-.12,z+direction*4.975,57.4,.24,6.55,'e1dbce',True)
+   else:
+    box(x,y-.12,z+direction*4.975,42.2,.24,6.55,'e1dbce',True)
+    for side in (-1,1):box(x+side*26.6,y-.12,z+direction*4.975,4.2,.24,6.55,'e1dbce',True)
+   bays=[]
+   for side in (-1,1):
+    # Give the shared sanitary bay the same 6.6 m span at No. 103 and in the upper lobby.
+    edges=[3.3,7.5,12.3,16.5] if j else [2.1,6.1,12.7,16.7]
+    edges+=([20.6,24.65] if j else [20.7,24.7]) if direction==facing else [21.1,24.5]
+    edges.append(28.7)
+    for a in edges[:-1]:
+     X=x+side*a
+     box(X,y+1.68,mid,.16,3.36,6.47,'f4f2e8',True)
+     box(X,y+.48,mid,.175,.96,6.45,'ced9d3')
+    for k,(left,right) in enumerate(zip(edges,edges[1:])):
+     if k==4 and direction!=facing:continue
+     a,w=(left+right)/2,right-left
+     number=(k+(4 if side>0 else 0))*2+(1 if direction<0 else 2) if k<4 else 17+(k-4)*4+(2 if side>0 else 0)+(1 if direction>0 else 0)
+     bays.append((x+side*a,w,number,side))
+   if not j and direction==facing:dorm_entry(x,outer,direction,name)
+   else:bays.append((x,edges[0]*2,25 if direction<0 else 26,0))
+   for X,w,num,side in bays:
+    if (not j and num==3) or (j and num==25):
+     assert abs(w-6.6)<1e-6
+     boys_wc(X,z,y,j,direction)
+     continue
+    glazed_wall(X,outer,y,True,direction,w,1,opening=2.2)
+    for a in (-1,1):
+     span=w/2-.64
+     u=X+a*(.64+span/2)
+     box(u,y+1.68,door,span,3.36,.16,'f6f2e8',True)
+     box(u,y+.475,door,span,.95,.18,'adc6c1')
+     box(u,y+.076,door,span,.152,.21,'536775')
+     box(X+a*.645,y+1.15,door,.086,2.3,.208,'764933')
+     for t in (-1,1):hit(X+a*1.38,y+1.08,mid+t*1.16,1.07,2.16,2.04)
+    box(X,y+2.82,door,1.28,1.08,.16,'f6f2e8',True)
+    box(X,y+2.29,door,1.38,.091,.21,'74472c')
+    box(X,y+2.375,door-direction*.13,2.68,.07,.083,'54433a')
+    box(X,y+2.68,door-direction*.098,.79,.32,.05,'246467')
+    sign(X,y+2.68,door-direction*.132,str(100*(j+1)+num),.214,white,0 if direction<0 else 180)
+    rooms.append([X-w/2,min(door,outer),X+w/2,max(door,outer),j,'八人间',[],direction])
+    bunk_groups[(z,j,side,direction)].append([X,y,mid])
+  for k in range(-6,7):box(x+4.35*k,y+3.26,z,.24,.1,1.65,'fffde6')
+  for t in (-1,1):pad(x,z+t*1.27,57.08,.068,'9a8066',y+.008)
+  for k in range(-28,29):pad(x+k,z,.013,3.2,'c6bcaf',y+.005)
+ box(x,17.895,z,58.04,.33,17.14,cream,True)
+ box(x,18.21,z,57.4,.3,16.5,'927570')
+ pad(x,z,56.4,15.5,'88858a',18.37)
+ for _ in range(160):pick(glass)
 
 def dorm_block(x,z,w,d,name,facing=1):
  plan.append([x,z,w,d])
@@ -1630,15 +1884,16 @@ north_gate()
 def dorms():
  for z in [-110,-81]:
   dorm_block(-32,z,51,15,'女生公寓')
-  dorm_block(28,z,51,15,'男生公寓 · 北楼' if z==-110 else '男生公寓 · 南楼',1 if z==-110 else -1)
+  z+=-1.25 if z==-110 else 1.25
+  boys_block(28,z,1 if z==-111.25 else -1,'男生公寓 · 北楼' if z==-111.25 else '男生公寓 · 南楼')
   for j in range(5):
-   for X in [7,13,19,37,43,49]:
-    Z=z+(7.98 if z==-110 else -7.98)
-    box(X,1.33+3.6*j,Z,.963,.64,.554,'ded4c2')
-    pipe((X,1.33+3.6*j,Z-.312),(X,1.33+3.6*j,Z+.312),.233,'4e6372')
- pad(28,-95.5,51,14,'d5bea1',.039)
+   for X in [8.2,14.5,22.9,33.1,41.5,47.8]:
+    Z=z+(8.73 if z==-111.25 else -8.73)
+    box(X,0.65+3.6*j,Z,.963,.64,.554,'ded4c2')
+    pipe((X,0.65+3.6*j,Z-.312),(X,0.65+3.6*j,Z+.312),.233,'4e6372')
+ pad(28,-95.5,57.4,15,'d5bea1',.039)
  pad(35,-95.5,72.3,4.47,'efdfc7',.047)
- pad(28,-95.5,7.12,13.77,'e8d7bb',.049)
+ pad(28,-95.5,7.12,14.77,'e8d7bb',.049)
  for s in [-1,1]:
   pad(35,-95.5+s*2.15,72.3,.137,'966450',.06)
   for X in [9,19,37,47]:
@@ -1660,7 +1915,7 @@ dorms()
 
 # One enclosed yard, with the only opening on the lane to the north ramp.
 def boys_yard():
- west,east,north,south=.25,55,-120.5,-70.25
+ west,east,north,south=-2,58,-122,-69
  mid=-95.5
  brickwork='a95a49';iron='243844';rim='435662'
  def pier(x,z,gate=False):
@@ -1718,7 +1973,7 @@ for x in [-61,59]:
  for z in [-119,-102,-87,-72,-57,-32,-19,6,20,35,56,72,90,106]:
   if x<0 and (z<=-63 or z>=67):continue
   if x>0 and z==56:continue
-  if z in (-57,-32,-19):tree(x+(4.8 if x>0 else -5.2),z,rand(5.7,8.1))
+  if z in (-57,-32,-19):tree(x+(4.8 if x>0 else -.3),z,rand(5.7,8.1))
   if z in [-102,-57,6,35,72]:lamp(108 if x>0 and z==72 else x+(-3.42 if x>0 else 3.46),z)
 # 03 and 04. View from the west of the plaza, with the iron gate in line with the path.
 def west_boundary():
@@ -2680,12 +2935,13 @@ for x,y,z,w,h,d in solids:
  np.minimum(region,1-.43*np.exp(-4*dist)-.49*np.exp(-dist*2/r),out=region)
 (out/'shade.bin').write_bytes((ao*255).astype('uint8').tobytes())
 instances={list(parts).index('desk'+str(i)):list(batches.values()) for i,batches in enumerate(desk_batches)}
+instances[list(parts).index('bunks')]=list(bunk_groups.values())
 with (out/'world.bin').open('wb') as f:
  f.write(struct.pack('<I',len(parts)))
  for v,n,k,i in parts.values():
   f.write(struct.pack('<II',len(v)//12,len(i)//4))
   for stream in (v,n,k,i):f.write(stream)
-(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel')],ensure_ascii=False),encoding='utf8')
+(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries],ensure_ascii=False),encoding='utf8')
 print(len(parts),'chunks',sum(len(a[0])//12 for a in parts.values()),'vertices',len(solids),'colliders')
 
 

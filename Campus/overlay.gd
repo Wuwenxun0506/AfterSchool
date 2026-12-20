@@ -108,7 +108,7 @@ func button(b,title,primary=false):
 	var bg=GOLD if primary else (Color("345467") if game.paused or game.map_on else DARK)
 	card(b.position.x,b.position.y,b.size.x,b.size.y,PAPER if hot else bg,11)
 	label(b.position.x,b.get_center().y+6,title,17,INK if hot or primary else PAPER,b.size.x)
-const YARD_WALL=[[.25,-95.375,.44,50.25],[27.625,-120.5,54.75,.44],[27.625,-70.25,54.75,.44],[55,-109.5,.44,22],[55,-81.625,.44,16.75]]
+const YARD_WALL=[[-2,-95.5,.44,53],[28,-122,60,.44],[28,-69,60,.44],[58,-110.45,.44,23.1],[58,-80.55,.44,23.1]]
 func chart():
 	draw_rect(Rect2(0,0,1280,720),Color("0e2037bf"))
 	card(58,37,1164,646,DARK,24)
@@ -177,7 +177,7 @@ func chart():
 	stripe(-48,56.76,1.39,20.5,"324846")
 	stripe(-48,94,1.39,44,"324846")
 	stripe(-51,69.5,11,2.62,"c59d67")
-	block(28,-95.5,51,14,"e8cd9e")
+	block(28,-95.5,57.4,15,"e8cd9e")
 	for s in [-1,1]:
 		for x in [9,19,37,47]:block(x,-95.5+s*3.8,7,1.7,"59966c")
 		stripe(82+s*8.67,-112,1.38,29,"996359")
@@ -187,7 +187,7 @@ func chart():
 		stripe(r[0],r[1],r[2],r[3],"1b6146")
 	for r in YARD_WALL:stripe(r[0],r[1],maxf(.99,r[2]),maxf(.99,r[3]),"854a3c")
 	for side in [-1,1]:
-		draw_line(project(55,-95.5+side*3),project(52.3,-95.5+side*1.92),INK,2,true)
+		draw_line(project(58,-95.5+side*3),project(55.3,-95.5+side*1.92),INK,2,true)
 	for r in game.layout:
 		var x=r[0]
 		var z=r[1]
@@ -199,7 +199,7 @@ func chart():
 		stripe(x,z-d*.5+.4,w-1,.64,"ffdaa9")
 		for i in range(int(w/6)):
 			stripe(x-w*.5+3+i*6,z+d*.5-1.59,3,1.16,"ffe7ad")
-	for r in [[0,58,"办公楼"],[0,26,"揽月楼"],[0,-3,"腾飞楼"],[0,-41,"博闻楼"],[-83,-40,"西餐厅"],[90,-41,"东餐厅"],[-32,-82,"女生公寓"],[28,-82,"男生公寓 · 南楼"],[28,-111,"男生公寓 · 北楼"],[28,-95,"小院"],[82,-121,"北门"],[108,-3,"澡堂"],[108,12.5,"东厕"],[-97.8,25.5,"西厕"],[-89,102,"求真楼"],[-85,53,"实验楼"],[91,34,"敬业楼"],[78,48,"笃行楼"]]:
+	for r in [[0,58,"办公楼"],[0,26,"揽月楼"],[0,-3,"腾飞楼"],[0,-41,"博闻楼"],[-83,-40,"西餐厅"],[90,-41,"东餐厅"],[-32,-82,"女生公寓"],[28,-79.75,"男生公寓 · 南楼"],[28,-111.25,"男生公寓 · 北楼"],[28,-95,"小院"],[82,-121,"北门"],[108,-3,"澡堂"],[108,12.5,"东厕"],[-97.8,25.5,"西厕"],[-89,102,"求真楼"],[-85,53,"实验楼"],[91,34,"敬业楼"],[78,48,"笃行楼"]]:
 		var xy=project(r[0],r[1])
 		if r[2]=="西餐厅":xy.y-=18
 		label(xy.x-40,xy.y+3,r[2],13,Color("502e2b"),80)
@@ -288,11 +288,14 @@ func _draw():
 		card(366,211,548,298,INK,26)
 		label(408,273,"放学以后    /    新版本",21,GOLD)
 		label(408,333,"发现新版本  "+game.available,34)
-		label(408,376,"当前版本  "+game.VERSION+"     ·     下载后请打开安装包",18,SOFT)
+		var update=game.updater
+		var action="立即更新"
+		if update:action="下载中" if update.busy else ("手动下载" if update.failed else "打开安装包")
+		label(408,376,update.message if update else "当前版本  "+game.VERSION+"     ·     直接更新到最新版",18,SOFT)
 		card(408,411,202,62,Color("315067"),16)
 		card(630,411,242,62,GOLD,16)
-		label(408,450,"稍后",22,PAPER,202)
-		label(630,450,"下载更新",22,INK,242)
+		label(408,450,"取消" if update and update.busy else "稍后",22,PAPER,202)
+		label(630,450,action,22,INK,242)
 		return
 	if game.current<0:return
 	mouse_default_cursor_shape=CURSOR_POINTING_HAND if button_key(get_local_mouse_position())!=KEY_NONE else CURSOR_ARROW
@@ -324,8 +327,11 @@ func _draw():
 	if me.x>1 and me.x<57 and me.y< -69:place="男生公寓"
 	if me.x< -1 and me.x> -58 and me.y< -69:place="女生公寓"
 	var dorm_floor=clampi(floori((game.body.position.y+.1)/3.6)+1,1,5)
-	if (absf(me.x-28)<25.5 or absf(me.x+32)<25.5) and minf(absf(me.y+110),absf(me.y+81))<7.5:
-		place=("男生公寓 " if me.x>0 else "女生公寓 ")+str(dorm_floor)+"F"
+	if absf(me.x-28)<28.7 and minf(absf(me.y+111.25),absf(me.y+79.75))<8.25:
+		place="男生公寓 "+str(dorm_floor)+"F"
+	if absf(me.x+32)<25.5 and minf(absf(me.y+110),absf(me.y+81))<7.5:
+		place="女生公寓 "+str(dorm_floor)+"F"
+	if absf(me.x+83)<18.8 and absf(me.y+40)<18:place="西餐厅 "+str(dorm_floor)+"F"
 	if absf(me.x-110)<10.5 and absf(me.y+79)<8.5:place="女生公寓 "+str(dorm_floor)+"F"
 	if me.x>71 and me.x<93 and me.y< -96.5:place="北门"
 	if me.x> -111 and me.x< -59 and me.y< -62:place="篮球场"

@@ -56,7 +56,8 @@ void fragment(){
     if(max(line.x,line.y)<.5 || min(footprint.x,footprint.y)>.94)discard;
     c=vec3(.033,.275,.146);
  }
- if(school && wn.y>.98 && level>.047 && level<.079 && c.r>.72 && c.g>.69){
+ bool west_hall=abs(p.x+83.)<18.66 && abs(p.y+40.)<17.86 && wp.y<7.28;
+ if((school || west_hall) && wn.y>.98 && level>.047 && level<.079 && c.r>.72 && c.g>.69){
     vec2 tile=p/.80;
     m=(.97+.038*hash(floor(tile))-.16*edge(tile,.005)*farfade)*mix(.79,1.,ao);
  } else if(a.y>.96 && wp.y<.14) {
@@ -115,11 +116,16 @@ void fragment(){
     c*=vec3(1.04,1.015,.973);
     if(level>2.81 && level<2.89 && c.r>.97 && c.g>.97 && c.b>.9)glow+=.95;
  }
- bool dorm=(min(abs(p.x-28.),abs(p.x+32.))<25.35 && min(abs(p.y+81.),abs(p.y+110.))<7.35)
+ bool dorm=(abs(p.x+32.)<25.35 && min(abs(p.y+81.),abs(p.y+110.))<7.35)
+         || (abs(p.x-28.)<28.55 && min(abs(p.y+79.75),abs(p.y+111.25))<8.10)
          || (abs(p.x-110.)<10.35 && abs(p.y+79.)<8.35);
  if(dorm && wp.y<17.82){
     glow+=.25+.16*sunset;
     if(level>3.18 && level<3.39 && c.r>.95)glow+=.68;
+ }
+ if(west_hall){
+    glow+=.32+.18*sunset;
+    if(wn.y<-.95 && c.r>.93 && c.g>.93)glow+=.43;
  }
  // Indirect light inside the east dining rooms, dimmer around the auditorium.
  if(wp.x>70.2 && wp.x<113.8 && wp.z> -59.8 && wp.z< -22.2 && wp.y<12.42){

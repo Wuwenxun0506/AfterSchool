@@ -17,6 +17,11 @@ var trees=[]
 var round_beds=[]
 var rooms=[]
 var office_doors=[]
+var dorm_doors=[]
+var timber_doors=[]
+var privacy_zones=[]
+const BOYS=1
+const GIRLS=2
 var yaw=0.0
 var pitch=-.09
 var distance=5.2
@@ -79,10 +84,15 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.4.34"
+const VERSION="0.4.35"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
+var updater
+
+func update_package():
+	return "AfterSchool-Android-Parallel.apk" if OS.has_feature("parallel") else PACKAGES[OS.get_name()]
+
 
 func check_update(fallback=false):
 	if not PACKAGES.has(OS.get_name()):return
@@ -100,7 +110,7 @@ func check_update(fallback=false):
 		if fallback:
 			newer=redirect_version(status,headers,VERSION)
 		elif result==HTTPRequest.RESULT_SUCCESS and status==200:
-			newer=release_version(JSON.parse_string(body.get_string_from_utf8()),VERSION,PACKAGES[OS.get_name()])
+			newer=release_version(JSON.parse_string(body.get_string_from_utf8()),VERSION,update_package())
 		else:
 			check_update(true)
 			return
@@ -154,8 +164,21 @@ func update_input(e):
 		if not accept and not hud.LATER.has_point(e.position):return
 	else:return
 	if accept:
-		var url="https://github.com/"+REPO+"/releases/download/v"+available+"/"+PACKAGES[OS.get_name()]
-		if OS.shell_open(url)!=OK:OS.shell_open("https://github.com/"+REPO+"/releases/latest")
+		if not updater:
+			updater=preload("res://updater.gd").new()
+			add_child(updater)
+			updater.start_update("https://github.com/"+REPO+"/releases/download/v"+available+"/",update_package())
+			return
+		if updater.busy:return
+		if updater.failed:
+			if OS.shell_open(updater.url)!=OK:OS.shell_open("https://github.com/"+REPO+"/releases/latest")
+		else:
+			OS.shell_open(updater.path)
+			return
+	if updater:
+		if updater.request:updater.request.cancel_request()
+		updater.queue_free()
+		updater=null
 	available=""
 	sync_mouse_mode(true)
 	hud.queue_redraw()
@@ -352,6 +375,33 @@ void fragment(){
 		light.distance_fade_length=9
 		add_child(light)
 
+func wood_at(at,along_z,slide,width,height,access=0):
+	var panel=preload("res://dorm_door.gd").new()
+	panel.position=at
+	panel.slide=slide
+	panel.width=width
+	panel.height=height
+	panel.along_z=along_z
+	panel.access=access
+	if along_z:panel.rotation.y=-PI*.5
+	add_child(panel)
+	timber_doors.append(panel)
+
+func group_for(id):
+	return GIRLS if id in Player.GIRLS else BOYS
+
+func restricted_zone(x1,z1,x2,z2,base,high,group):
+	privacy_zones.append([AABB(Vector3(minf(x1,x2),base-.12,minf(z1,z2)),Vector3(absf(x2-x1),high,absf(z2-z1))),group])
+
+func required_group(p):
+	for zone in privacy_zones:
+		if zone[0].has_point(p):return zone[1]
+	return 0
+
+func access_notice(group):
+	toast="仅限女生进入" if group==GIRLS else "仅限男生进入"
+	timer=1.25
+
 func read_campus():
 	var f=FileAccess.open("res://data/world.bin",FileAccess.READ)
 	var data=JSON.parse_string(FileAccess.get_file_as_string("res://data/scene.json"))
@@ -400,7 +450,30 @@ func read_campus():
 	layout=data[2]
 	trees=data[4]
 	rooms=data[5]
+	for entry in data[11]:
+		var axis=entry[2]
+		var side=entry[3]
+		var group=BOYS if side>0 else GIRLS
+		wood_at(Vector3(entry[0]-.14*axis,.066,entry[1]),true,-axis*side,1.97,2.59,group)
+		restricted_zone(entry[0],entry[4],entry[0]+axis*24,entry[4]+side*axis*entry[5],0,entry[6],group)
 	for room in rooms:
+		var base=room[4]*3.6+.06
+		if room[5] in ["教室","高三八班","高三九班"]:
+			for d in room[6]:
+				wood_at(Vector3(d[0],base,room[3]+.134),false,1 if d[0]<(room[0]+room[2])*.5 else -1,1.45,2.36)
+		if room[5] in ["男卫生间","女卫生间","卫生间"]:
+			var group=GIRLS if room[5]=="女卫生间" else BOYS
+			restricted_zone(room[0],room[1],room[2],room[3],base,3.6,group)
+			if room[5]!="卫生间":
+				wood_at(Vector3(room[0]-.185,base,room[6][0][1]),true,1 if group==BOYS else -1,1.77,2.46,group)
+		if room[5]=="八人间":
+			var wood=preload("res://dorm_door.gd").new()
+			var facing=room[7]
+			var edge=room[1] if facing>0 else room[3]
+			wood.position=Vector3((room[0]+room[2])*.5,room[4]*3.6+.06,edge-facing*.157)
+			wood.slide=facing
+			add_child(wood)
+			dorm_doors.append(wood)
 		if room[5]=="教师办公室":
 			var door=preload("res://office_door.gd").new()
 			var approach=room[6][0]
@@ -572,23 +645,32 @@ const ROUTES=[
 	["东餐厅附近",63,-56,63,-26],
 	["揽月楼东侧",14,41,44,41],
 	["腾飞楼前",-6,13,16,13],
-	["揽月楼东侧",39,38,51,38]
+	["揽月楼东侧",39,38,51,38],
+	["揽月楼前",-25,39,-8,39]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
-const ROSTER_FILE="user://npc_roster_v2.json"
+const PREVIOUS_ROSTER="user://npc_roster_v2.json"
+const ROSTER_FILE="user://npc_roster_v3.json"
 var npc_ids=[]
 func load_roster():
 	npc_ids=Player.ORDER.duplicate()
 	if testing:return
 	var raw=""
 	var legacy=false
+	var previous=false
 	if OS.has_feature("web"):
 		raw=JavaScriptBridge.eval("window.readRoster()",true)
+		if raw=="":
+			previous=true
+			raw=JavaScriptBridge.eval("window.readPreviousRoster()",true)
 		if raw=="":
 			legacy=true
 			raw=JavaScriptBridge.eval("window.readLegacyRoster()",true)
 	elif FileAccess.file_exists(ROSTER_FILE):
 		raw=FileAccess.get_file_as_string(ROSTER_FILE)
+	elif FileAccess.file_exists(PREVIOUS_ROSTER):
+		previous=true
+		raw=FileAccess.get_file_as_string(PREVIOUS_ROSTER)
 	elif FileAccess.file_exists(LEGACY_ROSTER_FILE):
 		legacy=true
 		raw=FileAccess.get_file_as_string(LEGACY_ROSTER_FILE)
@@ -601,7 +683,8 @@ func load_roster():
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
-	if valid.size()==17 and not valid.has(17):return
+	if previous and valid.size()==17 and not valid.has(17):return
+	if previous and valid.size()==18 and not valid.has(18):return
 	npc_ids=valid
 
 func set_roster(ids):
@@ -691,7 +774,12 @@ func set_sensitivity(v):
 	save_sensitivity()
 
 func change_player(i):
-	if i==avatar.index:return
+	var restriction=required_group(body.position)
+	if restriction!=0 and restriction!=group_for(i):
+		toast="请离开后切换角色"
+		timer=1.8
+		return false
+	if i==avatar.index:return true
 	var old=avatar
 	avatar=Player.new()
 	avatar.index=i
@@ -709,6 +797,7 @@ func change_player(i):
 		else:
 			var file=FileAccess.open("user://player.txt",FileAccess.WRITE)
 			if file:file.store_string(str(i))
+	return true
 
 func load_stamps():
 	if not testing and FileAccess.file_exists("user://tour.save"):
@@ -981,6 +1070,13 @@ func _physics_process(dt):
 	front_gate.advance(dt,body.position)
 	east_gate.advance(dt,body.position)
 	for door in office_doors:door.advance(dt,body.position)
+	for door in dorm_doors:door.advance(dt,body.position)
+	var group=group_for(avatar.index)
+	for door in timber_doors:
+		door.advance(dt,body.position,group)
+		if door.access and door.access!=group:
+			var d=body.position-door.closed_at
+			if absf(d.y)<1.8 and absf(d.x)<.82 and absf(d.z)<door.width*.5:access_notice(door.access)
 	yaw+=dt*2.0*(pressed(KEY_LEFT)-pressed(KEY_RIGHT))
 	pitch=clamp(pitch+dt*1.29*(pressed(KEY_UP)-pressed(KEY_DOWN)),-1.05,.79)
 	var axis=Vector3(pressed(KEY_D)-pressed(KEY_A),0,pressed(KEY_S)-pressed(KEY_W)).normalized()
@@ -991,7 +1087,14 @@ func _physics_process(dt):
 	body.velocity.x=move_toward(body.velocity.x,v.x*speed,dt*35)
 	body.velocity.z=move_toward(body.velocity.z,v.z*speed,dt*35)
 	body.velocity.y=max(-24.,body.velocity.y-21*dt)
+	var before=body.position
 	body.move_and_slide()
+	# Also protect open dorm wash areas and recently opened doors after a cast change.
+	var restriction=required_group(body.position)
+	if restriction!=0 and restriction!=group:
+		body.position=before
+		body.velocity=Vector3.ZERO
+		access_notice(restriction)
 	if body.position.y< -3:travel(0)
 	var move=Vector2(body.velocity.x,body.velocity.z).length()
 	if v.length()>.01:avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
@@ -1247,6 +1350,9 @@ func check_changes():
 			points.append_array([[x-1.5,98,3.6*f+3.6],[x-1.5,108,3.6*f+1.8],[x+1.5,108,3.6*f+1.8],[x+1.5,98,3.6*f]])
 		paths["Qiuzhen staircase "+str(x)]=points
 	for name in paths:
+		if name.begins_with("bath") or name.contains(" WC"):
+			body.position=Vector3(0,.1,40)
+			change_player(Player.GIRLS[0] if name.ends_with("-1") else Player.ORIGINAL)
 		var ok=await check_route(paths[name])
 		if not ok:failed+=1
 		print("PATH ",name," ",ok)
@@ -1307,23 +1413,31 @@ func walk_named_classes():
 
 func walk_dorms():
 	var failed=0
-	for block in [[28,-110,51,15],[28,-81,51,15],[-32,-110,51,15],[-32,-81,51,15],[110,-79,21,17]]:
+	for block in [[28,-111.25,57.4,16.5],[28,-79.75,57.4,16.5],[-32,-110,51,15],[-32,-81,51,15],[110,-79,21,17]]:
 		var x=block[0]
 		var z=block[1]
-		var face=-1 if x==28 and z==-81 else 1
+		var face=-1 if x==28 and z==-79.75 else 1
 		var axis=block[2]*.5-2.8
 		var rear=z-face*block[3]*.5
 		var front=rear+face*9
 		var aisle=front+face*2.16
 		var start=z+face*(block[3]*.5+2.65)
-		if not await check_route([[x,start],[x,aisle],[x-axis,aisle],[x+axis,aisle],[x,aisle],[x,start]]):
+		var path=[[x,start],[x,aisle],[x-axis,aisle],[x+axis,aisle],[x,aisle],[x,start]]
+		if x==28:
+			path=[[x,start],[x,z],[1.4,z],[54.6,z],[x,z],[x,start]]
+			for a in [1.4,13.3,32.1,54.6]:
+				if not await check_route([[a,z],[a,z-6.4],[a,z+6.4],[a,z]]):failed+=1
+			if not await check_route([[18.6,z],[18.6,z-4.5],[16.3,z-4.5],[18.6,z-4.5],[20.9,z-4.5],[18.6,z-4.5],[18.6,z]]):failed+=1
+		if not await check_route(path):
 			print("BAD DORM ENTRY ",block)
 			failed+=1
 		if not body.test_move(Transform3D(Basis.IDENTITY,Vector3(x,.105,rear+face*1.3)),Vector3(0,0,-face*2.6)):
 			print("OPEN DORM REAR ",block)
 			failed+=1
 		for side in [-1,1]:
-			if not await check_switchback("DORM "+str([x,z,side]),x+side*axis,front+face,front-face*7.92,1.4*face,false):failed+=1
+			if x==28:
+				if not await check_switchback("BOYS "+str([z,side]),x+side*22.8,z-face*.68,z-face*7.31,.85*side,false):failed+=1
+			elif not await check_switchback("DORM "+str([x,z,side]),x+side*axis,front+face,front-face*7.92,1.4*face,false):failed+=1
 	print("DORMITORIES 5 STAIRCASES 10 ERRORS ",failed)
 	return failed
 
@@ -1385,6 +1499,8 @@ func check_rooms():
 	for floor_index in range(5):
 		for side in [-1,1]:
 			var h=floor_index*3.6+.06
+			body.position=Vector3(91.64,h+.05,66.525)
+			change_player(Player.GIRLS[0] if side>0 else Player.ORIGINAL)
 			var door_z=66.525+side*5.5
 			var sink_z=66.525+side*3.94
 			body.position=Vector3(91.64,h+.05,door_z)
@@ -1401,6 +1517,7 @@ func check_rooms():
 		var h=room[4]*3.6+.06
 		for door in room[6]:
 			body.position=Vector3(door[0],h+.04,door[1])
+			if room[5] in ["男卫生间","女卫生间"]:change_player(Player.GIRLS[0] if room[5]=="女卫生间" else Player.ORIGINAL)
 			body.velocity=Vector3.ZERO
 			test_axis=Vector3.ZERO
 			for frame in 3:await get_tree().physics_frame
@@ -1421,6 +1538,8 @@ func walk_check():
 	simulate=true
 	var fail=0
 	for r in [[45,99,1,0,99,52.67,99],[45,110,1,0,99,52.67,110],[-104,10,-1,0,85,-109.55,10],[-106,22.1,-1,0,55,-109.14,22.1],[-106,28.9,-1,0,55,-109.14,28.9],[-119,36,0,1,72,-119,40.1],[-158,25,0,-1,70,-158,19.74],[-40,73,0,-1,140,-40,63.15],[-46,72,0,-1,140,-46,63.15],[16,125,0,-1,180,16,100],[0,45,0,-1,428,0,-15],[42,-21,0,-1,176,42,-45],[30,66.525,1,0,346,78.35,66.525],[25,94,1,0,142,37,94],[25,88,1,0,142,37,88],[45,66,0,1,390,45,114.46],[45,121,0,-1,92,45,115.54],[45,66,0,-1,188,45,40],[51,66.525,-1,0,160,29.27,66.525],[16,103,0,1,160,16,124.9],[22,123,0,-1,57,22,116.53],[-83,-13,0,-1,206,-83,-42],[96.88,86.85,0,-1,80,96.88,75.85],[0,125,0,-1,120,0,118],[90.97,61.025,1,0,49,95.13,61.025],[60,-20,0,-1,620,60,-107],[-38,76,-1,0,110,-47.56,76],[-81,-59,0,-1,84,-81,-63.5],[82,-93,0,-1,295,82,-126.44]]:
+		body.position=Vector3(0,.1,40)
+		change_player(Player.GIRLS[0] if required_group(Vector3(r[0],.09,r[1]))==GIRLS else Player.ORIGINAL)
 		body.position=Vector3(r[0],.09,r[1])
 		body.velocity=Vector3.ZERO
 		test_axis=Vector3(r[2],0,r[3])
@@ -1430,6 +1549,11 @@ func walk_check():
 		print("ROUTE ",r," ",body.position," ",ok)
 	for side in [-1,1]:
 		if not await check_switchback("DINING"+str(side),-41+side*11.6,88.69,80.56,1.4,true,3):fail+=1
+		var stair_x=-83+side*16.25
+		var path=[[stair_x,-18],[stair_x,-26.62,1.86],[stair_x,-33,3.66],[stair_x+side*.85,-33,3.66],[stair_x+side*.85,-51,3.66],[-83,-51,3.66],[stair_x+side*.85,-51,3.66],[stair_x+side*.85,-33,3.66],[stair_x,-33,3.66],[stair_x,-26.62,1.86],[stair_x,-18]]
+		var ok=await check_route(path)
+		print("WEST DINING OUTDOOR ",side," ",ok)
+		if not ok:fail+=1
 	fail+=await walk_dorms()
 	fail+=await check_changes()
 	fail+=check_school_classes()

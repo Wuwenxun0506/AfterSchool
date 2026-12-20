@@ -1,5 +1,6 @@
 config_version=5
 [application]
+config/icon="res://plane.svg"
 config/name="放学以后 · 新郑实验高中"
 run/main_scene="res://main.tscn"
 boot_splash/show_image=false

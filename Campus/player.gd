@@ -1,17 +1,18 @@
 extends "res://student.gd"
 
 # The playable cast shares the student joints. Measurements are in metres.
-const NAMES=["李洁","范皓文","刘子刚","张思凡","猴子","张若涵","张文杰","牛天昊","王怡涵","乔浩宇","白鹏飞","敬佰炀","黄秋硕","刘怡然","陈宇航","乔志颖","张悦","鲁明洋"]
-const LOOKS=["长直发  /  绿挂绳","黑色外套  /  白色连帽衫","银框眼镜  /  浅色长外套","棕色长发  /  格纹套装","细框眼镜  /  龙纹短袖","黑框眼镜  /  深灰羽绒服","方框眼镜  /  军绿羽绒服","蓬松卷发  /  炭灰短袖外套","长发细框  /  浅灰交领衫","浅色镜框  /  黑白拼色外套","蓬松刘海  /  蓝格纹衬衫","碎短发  /  黑色连帽外套","中分短须  /  黑色叠穿外套","半框眼镜  /  浅米色短袖","背头  /  黑色双肩包","细框眼镜  /  格纹领灰马甲","高丸子头  /  浅蓝针织开衫","短发  /  白色短袖"]
-const ACCENTS=["63c8ae","81b5eb","b2bd89","edaaa1","e8b35f","97abd0","a8b995","e9b77c","cfa5c6","89cacf","83a9d7","9ac6a4","72c9be","b9c989","e3aa82","c6b6a1","85d4d7","849de0"]
-const HAIR=["241e28","211f2a","241f24","543328","201e26","272531","222534","38292a","201c26","24232a","302125","282735","33252a","191d27","20212b","1e1e28","36262a","23222c"]
-const COAT=["e6ecdc","16171c","c6c5ac","ead1af","191d28","384459","767f62","363339","d7ccc3","f1efee","c3cee0","232632","292932","e9e7d2","dfcdb5","99969a","abd7dd","faf8f4"]
-const PANTS=["475672","526281","252937","73574e","a1abb4","222c41","34394f","474756","81768a","333c4a","4c6481","657285","384150","687890","424757","373849","677e98","323446"]
-const SKINS=["ffceb0","f3b390","f2b690","ffccb0","e5a478","f6bd99","ffbd90","e9ab80","fcc4a6","f0b493","f6bc91","f5ba92","f0ae84","f9c4a6","e7a883","efb691","ffceb5","f5b58b"]
+const NAMES=["李洁","范皓文","刘子刚","张思凡","猴子","张若涵","张文杰","牛天昊","王怡涵","乔浩宇","白鹏飞","敬佰炀","黄秋硕","刘怡然","陈宇航","乔志颖","张悦","鲁明洋","赵艺冉"]
+const LOOKS=["长直发  /  绿挂绳","黑色外套  /  白色连帽衫","银框眼镜  /  浅色长外套","棕色长发  /  格纹套装","细框眼镜  /  龙纹短袖","黑框眼镜  /  深灰羽绒服","方框眼镜  /  军绿羽绒服","蓬松卷发  /  炭灰短袖外套","长发细框  /  浅灰交领衫","浅色镜框  /  黑白拼色外套","蓬松刘海  /  蓝格纹衬衫","碎短发  /  黑色连帽外套","中分短须  /  黑色叠穿外套","半框眼镜  /  浅米色短袖","背头  /  黑色双肩包","细框眼镜  /  格纹领灰马甲","高丸子头  /  浅蓝针织开衫","短发  /  白色短袖","米白波点帽  /  条纹领针织衫"]
+const ACCENTS=["63c8ae","81b5eb","b2bd89","edaaa1","e8b35f","97abd0","a8b995","e9b77c","cfa5c6","89cacf","83a9d7","9ac6a4","72c9be","b9c989","e3aa82","c6b6a1","85d4d7","849de0","e19396"]
+const HAIR=["241e28","211f2a","241f24","543328","201e26","272531","222534","38292a","201c26","24232a","302125","282735","33252a","191d27","20212b","1e1e28","36262a","23222c","291e26"]
+const COAT=["e6ecdc","16171c","c6c5ac","ead1af","191d28","384459","767f62","363339","d7ccc3","f1efee","c3cee0","232632","292932","e9e7d2","dfcdb5","99969a","abd7dd","faf8f4","fff6dd"]
+const PANTS=["475672","526281","252937","73574e","a1abb4","222c41","34394f","474756","81768a","333c4a","4c6481","657285","384150","687890","424757","373849","677e98","323446","404254"]
+const SKINS=["ffceb0","f3b390","f2b690","ffccb0","e5a478","f6bd99","ffbd90","e9ab80","fcc4a6","f0b493","f6bc91","f5ba92","f0ae84","f9c4a6","e7a883","efb691","ffceb5","f5b58b","ffceb2"]
 const SILVER="c1ced7"
 # Save IDs stay stable even when the display order changes.
 const ORIGINAL=6
-const ORDER=[ORIGINAL,0,1,2,3,4,5,7,8,9,10,11,12,13,14,15,16,17]
+const GIRLS=[0,3,8,16,18]
+const ORDER=[ORIGINAL,0,1,2,3,4,5,7,8,9,10,11,12,13,14,15,16,17,18]
 var index=ORIGINAL
 var hair
 var skin
@@ -95,11 +96,11 @@ func shape(p,rows,col,checks=0.0,steps=24):
 	return node
 
 func glasses(p,s):
-	var col=["a66b43","","938375","","504744","242536","","26222a","694f61","eed9bc","38282a","","","191926","","b09b82","",""][index]
+	var col=["a66b43","","938375","","504744","242536","","26222a","694f61","eed9bc","38282a","","","191926","","b09b82","","",""][index]
 	if col=="":return
-	var roundness=[.9,0.,.73,0.,.94,.55,0,0.7,0.91,0.61,0.63,0,0,0.72,0,.64,0,0][index]
+	var roundness=[.9,0.,.73,0.,.94,.55,0,0.7,0.91,0.61,0.63,0,0,0.72,0,.64,0,0,0][index]
 	var wide=.099 if index!=4 else .092
-	var thick=[.011,0.,.009,0.,.008,.012,0,0.013,0.008,0.013,0.009,0,0,0.014,0,.008,0,0][index]
+	var thick=[.011,0.,.009,0.,.008,.012,0,0.013,0.008,0.013,0.009,0,0,0.014,0,.008,0,0,0][index]
 	var prev
 	for i in range(25):
 		var a=TAU*i/24
@@ -120,7 +121,7 @@ func head():
 		dot(p,.281*s,1.453,-.049,.038,.068,.021,"d68370")
 		var eye=pivot(p,Vector3(s*.111,1.483,-.248))
 		eye_nodes.append(eye)
-		var h=[.088,.073,.055,.092,.078,.075,0,0.071,0.086,0.055,0.056,0.074,0.057,0.074,0.065,.064,.091,.073][index]
+		var h=[.088,.073,.055,.092,.078,.075,0,0.071,0.086,0.055,0.056,0.074,0.057,0.074,0.065,.064,.091,.073,.086][index]
 		dot(eye,0,0,0,.055,h,.034,"302334")
 		dot(eye,0,-h*.22,-.013,.033,h*.37,.009,"835043")
 		dot(eye,.009,h*.21,-.018,.016,.02,.008,"fffdf5")
@@ -130,7 +131,7 @@ func head():
 		dot(p,.163*s,1.419,-.211,.071,.025,.028,"ed907d")
 		glasses(p,s)
 	dot(p,0,1.437,-.261,.025,.018,.015,"e8a182")
-	var smile=[.011,.006,.018,.012,.004,.005,0,0.003,0.014,0.004,0.021,0.006,0.021,0.006,0.002,.004,.015,.013][index]
+	var smile=[.011,.006,.018,.012,.004,.005,0,0.003,0.014,0.004,0.021,0.006,0.021,0.006,0.002,.004,.015,.013,.01][index]
 	for s in [-1,1]:
 		stroke(p,Vector3(0,1.375,-.253),Vector3(.038*s,1.375+smile,-.247),.009,"9e4d48")
 	if index in [0,1]:dot(p,.061 if index==0 else .092,1.354 if index==0 else 1.393,-.235,.01,.01,.01,"774847")
@@ -145,10 +146,10 @@ func head():
 	haircut()
 
 func haircut():
-	if index>=7 and index!=8:
+	if index>=7 and index not in [8,18]:
 		sculpt_hair()
 		return
-	var cut=0 if index==8 else index
+	var cut=0 if index in [8,18] else index
 	var depth=[.31,.291,.293,.322,.268,.303][cut]
 	var top=[1.86,1.894,1.85,1.864,1.837,1.888][cut]
 	var sheen=["372b35","302a3a","352a2c","774837","312a33","413846"][cut]
@@ -157,7 +158,7 @@ func haircut():
 	if long_hair:
 		var back=pivot(torso,Vector3(0,1.63,.106))
 		locks.append(back)
-		var low=-.76 if index==8 else -.85 if index==0 else -1.02
+		var low=-.76 if index==8 else -.85 if index in [0,18] else -1.02
 		shape(back,[[low,.14,.04,0,.157],[low+.08,.26,.075,0,.164],[-.56,.296,.112,0,.145],[-.23,.313,.167,0,.074],[.02,.299,.202,0,.016],[.14,.18,.122]],hair)
 		for i in range(-3,4):
 			var x=.077*i
@@ -165,7 +166,7 @@ func haircut():
 		for s in [-1,1]:
 			var side=pivot(torso,Vector3(0,1.67,0))
 			locks.append(side)
-			var end=-.73 if index==8 else -.81 if index==0 else (-.87 if s>0 else -.675)
+			var end=-.73 if index==8 else -.81 if index in [0,18] else (-.87 if s>0 else -.675)
 			shape(side,[[end,.008,.006,.158*s,-.222],[end+.152,.073,.057,.204*s,-.196],[-.32,.068,.089,.264*s,-.142],[-.14,.067,.146,.272*s,-.078],[.039,.076,.17,.234*s,-.073],[.145,.093,.133,.129*s,-.076],[.17,.028,.046,.024*s,-.081]],hair,0,16)
 			var off=0. if index==8 else -.05 if index==0 else .012
 			shape(torso,[[1.524,.003,.004,s*.23,-.2],[1.617,.047,.046,s*.192,-.223],[1.69,.085,.065,s*.128+off,-.227],[1.783,.082,.061,s*.08+off,-.191],[1.821,.034,.032,off,-.132]],hair,0,16)
@@ -262,10 +263,10 @@ func build_limbs(s):
 	slab(shin,0,-.394,-.047,.177,.056,.276,"d9dce0")
 	slab(shin,0,-.322,.072,.13,.045,.04,ACCENTS[index])
 	for j in range(2):slab(shin,0,-.281-j*.012,-.111-j*.023,.108,.012,.016,"afb9c6")
-	var short_sleeves=index in [0,3,4,7,10,13,14,17]
-	var arm=pivot(torso,Vector3(([.237,.256,.268,.217,.263,.275,0.,.266,.224,.262,.258,.252,.27,.24,.257,.246,.217,.246][index])*s,1.207,0))
-	var size=[.079,.093,.105,.076,.098,.101,0,0.1,0.081,0.102,0.1,0.095,0.107,0.087,0.092,.087,.08,.09][index]
-	var sleeve_end=[-.14,-.25,-.25,-.179,-.263,-.25,0,-0.215,-0.25,-0.25,-0.26,-0.25,-0.25,-0.152,-0.204,-.25,-.25,-.185][index]
+	var short_sleeves=index in [0,3,4,7,10,13,14,17,18]
+	var arm=pivot(torso,Vector3(([.237,.256,.268,.217,.263,.275,0.,.266,.224,.262,.258,.252,.27,.24,.257,.246,.217,.246,.222][index])*s,1.207,0))
+	var size=[.079,.093,.105,.076,.098,.101,0,0.1,0.081,0.102,0.1,0.095,0.107,0.087,0.092,.087,.08,.09,.082][index]
+	var sleeve_end=[-.14,-.25,-.25,-.179,-.263,-.25,0,-0.215,-0.25,-0.25,-0.26,-0.25,-0.25,-0.152,-0.204,-.25,-.25,-.185,-.163][index]
 	var sleeve="f1eee6" if index==15 else jacket
 	shape(arm,[[sleeve_end-.018,.026,.024],[sleeve_end,size,size*1.13],[-.088,size,size*1.11],[.03,size*.935,size],[.084,size*.4,size*.51],[.089,.004,.003]],sleeve,4 if index in [3,10] else 0)
 	if short_sleeves:dot(arm,0,-.196,0,.119,.239,.14,skin)
@@ -299,9 +300,10 @@ func _ready():
 	hair=HAIR[index]
 	skin=SKINS[index]
 	pants=PANTS[index]
-	long_hair=index in [0,3,8,16]
+	long_hair=index in [0,3,8,16,18]
 	var first=torso.get_child_count()
 	head()
+	if index==18:embroidered_cap()
 	if index==17:
 		var mount=pivot(torso,Vector3(0,1.285,0))
 		for j in range(torso.get_child_count()-2,first-1,-1):
@@ -423,9 +425,42 @@ func backpack(p):
 	slab(p,.103,.903,.368,.014,.049,.012,SILVER)
 	slab(p,0,1.107,.323,.107,.045,.016,"535969")
 
+func embroidered_cap():
+	var ivory="fff9e5"
+	shape(torso,[[1.67,.353,.33],[1.71,.357,.336],[1.84,.313,.301],[1.918,.184,.182],[1.946,.004,.004]],ivory)
+	dot(torso,0,1.675,-.299,.677,.042,.405,ivory)
+	dot(torso,0,1.945,0,.051,.026,.051,ivory)
+	for row in 3:
+		for j in 17:
+			var t=TAU*(j+.45*row)/17
+			if cos(t)>.88 and row<2:continue
+			dot(torso,sin(t)*[.356,.336,.288][row],1.71+.061*row,-cos(t)*[.336,.32,.278][row],.021,.022,.021,hair)
+	for j in [-2,-1,1,2]:
+		dot(torso,j*.09,1.694,-.425+.012*abs(j),.019,.008,.019,hair)
+	var last
+	for i in 25:
+		var t=TAU*i/24
+		var x=.075*pow(sin(t),3)
+		var y=.004*(13*cos(t)-5*cos(2*t)-2*cos(3*t)-cos(4*t))
+		var point=Vector3(x,1.788+y,-.326+.27*y+x*x)
+		if i:stroke(torso,last,point,.014,"ac2940")
+		last=point
+
 func campus_outfit():
 	var p=torso
 	var ink="242630"
+	if index==18:
+		shape(p,[[.706,.06,.04],[.72,.227,.152],[.812,.225,.16],[1.16,.219,.157],[1.248,.208,.142],[1.31,.089,.094]],jacket)
+		for i in range(-5,6):
+			var x=i*.032
+			var z=-.158*sqrt(1.-pow(x/.222,2))
+			stroke(p,Vector3(x,.755,z),Vector3(x,1.17,z),.005,"e5d9c5")
+		for side in [-1,1]:
+			slab(p,side*.082,1.227,-.15,.101,.137,.028,jacket,side*.57)
+			for y in [1.248,1.273]:
+				slab(p,side*.065,y,-.167,.101,.009,.009,ink,side*.57)
+		for y in [1.16,1.099,1.038]:dot(p,0,y,-.16,.028,.028,.016,ink)
+		return
 	if index==15:
 		# Grey knitted waistcoat over a white shirt with a woven tartan collar.
 		shape(p,[[.685,.04,.03],[.703,.224,.154],[.793,.238,.161],[1.17,.247,.16],[1.256,.192,.139],[1.292,.1,.085]],jacket)

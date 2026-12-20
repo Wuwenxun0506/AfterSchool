@@ -7,7 +7,7 @@ const MINT=Color("8ce2c3")
 const GOLD=Color("ffd36c")
 const PICK=900000
 const TILE=112
-const COLUMNS=6
+const COLUMNS=7
 const APPLY=Rect2(584,542,360,61)
 const CANCEL=Rect2(960,542,162,61)
 const TURN_L=Rect2(178,314,59,64)
@@ -92,7 +92,7 @@ func select(i):
 func finish(use):
 	hide()
 	stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	if use:game.change_player(choice)
+	if use:use=game.change_player(choice)
 	game.menu(previous_pause and not use)
 	if use:
 		game.toast="当前角色  ·  "+Player.NAMES[choice]
@@ -101,7 +101,7 @@ func finish(use):
 
 func slot(i):
 	var n=Player.ORDER.find(i)
-	return Rect2(584+91*(n%COLUMNS),149+129*floori(n/float(COLUMNS)),83,121)
+	return Rect2(584+77*(n%COLUMNS),149+129*floori(n/float(COLUMNS)),74,121)
 
 func hit(point):
 	if roster_mode:return roster_hit(point)
@@ -186,11 +186,11 @@ func _draw():
 		rect(r,GOLD if active else (WHITE if r.has_point(get_local_mouse_position()) else Color("315067")),16)
 		rect(r.grow(-4),col.lerp(WHITE,.68 if active else .5),13)
 		var badge=pos+Vector2(15,16)
-		var check=pos+Vector2(68,16)
+		var check=pos+Vector2(60,16)
 		var region=Rect2(i*TILE,0,TILE,TILE)
-		draw_texture_rect_region(atlas.get_texture(),Rect2(pos+Vector2(1,6),Vector2(81,81)),region)
-		rect(Rect2(pos+Vector2(4,84),Vector2(75,33)),GOLD if active else Color("254459"),9)
-		text(pos.x,pos.y+108,Player.NAMES[i],18,NAVY if active else WHITE,83)
+		draw_texture_rect_region(atlas.get_texture(),Rect2(pos+Vector2(1,12),Vector2(72,72)),region)
+		rect(Rect2(pos+Vector2(4,84),Vector2(66,33)),GOLD if active else Color("254459"),9)
+		text(pos.x,pos.y+108,Player.NAMES[i],18,NAVY if active else WHITE,74)
 		rect(Rect2(badge-Vector2(13,12),Vector2(26,24)),NAVY,7)
 		text(badge.x-13,badge.y+5,str(Player.ORDER.find(i)+1),14,WHITE,26)
 		if game.avatar.index==i:
@@ -211,7 +211,7 @@ const SAVE_BUTTON=Rect2(787,566,335,61)
 const BACK_BUTTON=Rect2(603,566,166,61)
 
 func npc_card(n):
-	return Rect2(158+162*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),154,114)
+	return Rect2(158+139*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),133,114)
 
 func roster_hit(point):
 	if ALL_BUTTON.has_point(point):return KEY_A
@@ -277,20 +277,20 @@ func draw_roster():
 		var border=GOLD if keyboard_focus and focus_slot==n else (WHITE if hot else (MINT if chosen else Color("426175")))
 		rect(r,border,15)
 		rect(r.grow(-3),Color("20495a") if chosen else Color("19364b"),12)
-		var center=pos+Vector2(36,45)
-		draw_circle(center,32,Color(Player.ACCENTS[id]).lerp(WHITE,.55))
-		draw_texture_rect_region(atlas.get_texture(),Rect2(center-Vector2(31,32),Vector2(62,62)),Rect2(id*TILE,0,TILE,TILE),Color.WHITE if chosen or locked else Color("ffffff93"))
-		text(pos.x+74,pos.y+43,Player.NAMES[id],19,WHITE if chosen or locked else Color("b2c8d4"))
-		var box=pos+Vector2(85,66)
+		var center=pos+Vector2(31,45)
+		draw_circle(center,26,Color(Player.ACCENTS[id]).lerp(WHITE,.55))
+		draw_texture_rect_region(atlas.get_texture(),Rect2(center-Vector2(27,28),Vector2(54,54)),Rect2(id*TILE,0,TILE,TILE),Color.WHITE if chosen or locked else Color("ffffff93"))
+		text(pos.x+63,pos.y+43,Player.NAMES[id],18,WHITE if chosen or locked else Color("b2c8d4"))
+		var box=pos+Vector2(73,66)
 		if locked:
-			text(pos.x+74,pos.y+73,"当前角色",16,GOLD)
+			text(pos.x+63,pos.y+73,"当前角色",16,GOLD)
 		else:
 			rect(Rect2(box-Vector2(11,11),Vector2(22,22)),MINT if chosen else Color("648397"),6)
 			if chosen:
 				draw_polyline(PackedVector2Array([box+Vector2(-6,0),box+Vector2(-2,4),box+Vector2(6,-4)]),NAVY,3,true)
 			else:rect(Rect2(box-Vector2(9,9),Vector2(18,18)),NAVY,5)
-			text(pos.x+104,pos.y+72,"出场" if chosen else "隐藏",16,MINT if chosen else Color("adc2ce"))
-		text(pos.x,pos.y+101,game.ROUTES[id][0] if not locked else "由你操控",16,Color("c5dce6"),154)
+			text(pos.x+90,pos.y+72,"出场" if chosen else "隐藏",16,MINT if chosen else Color("adc2ce"))
+		text(pos.x,pos.y+101,game.ROUTES[id][0] if not locked else "由你操控",16,Color("c5dce6"),133)
 	text(158,590,"方向键选择    空格勾选    回车保存",17,WHITE)
 	text(158,620,"A 全选    X 清空    Esc 取消",16,Color("afcad8"))
 	action(BACK_BUTTON,"取消")
