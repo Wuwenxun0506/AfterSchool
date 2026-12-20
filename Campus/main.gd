@@ -72,7 +72,7 @@ var lookouts=[
  ["西厕所",-76,25.5,90,-.055]
 ]
 func _ready():
-	get_window().title="放学以后 · 新郑实验高中    0.4.32"
+	get_window().title="放学以后 · 新郑实验高中    0.4.33"
 	testing=OS.get_cmdline_user_args().has("cast") or OS.get_cmdline_user_args().has("check") or OS.get_cmdline_user_args().has("walk")
 	Engine.max_fps=45 if handheld else 90
 	if handheld:
@@ -376,6 +376,16 @@ func read_campus():
 		add_child(label)
 		label.position=Vector3(v[0],v[1],v[2])
 		label.rotation_degrees.y=v[6]
+		if label.text=="鲁明洋":
+			var portrait=Sprite3D.new()
+			portrait.texture=preload("res://honour.png")
+			var size=portrait.texture.get_size()
+			portrait.pixel_size=min(1.21/size.x,2.41/size.y)
+			portrait.position=label.position+Vector3(0,.416,-.018)
+			portrait.double_sided=false
+			portrait.transparent=false
+			portrait.visibility_range_end=132
+			add_child(portrait)
 
 func spring():
 	for spot in [Vector3(98,3,64),Vector3(98,3,70),Vector3(-82,3.4,-29),Vector3(-83,3.4,-47),Vector3(-94,3.5,-38),Vector3(-71,3.5,-38)]:
@@ -460,7 +470,8 @@ const ROUTES=[
 	["宿舍区",5,-94.27,51,-94.27],
 	["东餐厅附近",63,-56,63,-26],
 	["揽月楼东侧",14,41,44,41],
-	["腾飞楼前",-6,13,16,13]
+	["腾飞楼前",-6,13,16,13],
+	["揽月楼东侧",39,38,51,38]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const ROSTER_FILE="user://npc_roster_v2.json"
@@ -489,6 +500,7 @@ func load_roster():
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
+	if valid.size()==17 and not valid.has(17):return
 	npc_ids=valid
 
 func set_roster(ids):
@@ -1061,20 +1073,23 @@ func walk_named_classes():
 
 func walk_dorms():
 	var failed=0
-	for block in [[28,-110,16,15],[28,-81,16,15],[-32,-110,16,15],[-32,-81,16,15],[110,-79,6,17]]:
+	for block in [[28,-110,51,15],[28,-81,51,15],[-32,-110,51,15],[-32,-81,51,15],[110,-79,21,17]]:
 		var x=block[0]
 		var z=block[1]
-		var front=z-block[3]*.5+9
-		var aisle=front+2.16
-		var start=z+block[3]*.5+2.65
-		var path=[[x,start],[x,aisle],[x-block[2],aisle],[x+block[2],aisle],[x,aisle]]
-		if x==28 and z==-81:path.append_array([[x,-95.5],[x,aisle]])
-		path.append([x,start])
-		if not await check_route(path):
+		var face=-1 if x==28 and z==-81 else 1
+		var axis=block[2]*.5-2.8
+		var rear=z-face*block[3]*.5
+		var front=rear+face*9
+		var aisle=front+face*2.16
+		var start=z+face*(block[3]*.5+2.65)
+		if not await check_route([[x,start],[x,aisle],[x-axis,aisle],[x+axis,aisle],[x,aisle],[x,start]]):
 			print("BAD DORM ENTRY ",block)
 			failed+=1
+		if not body.test_move(Transform3D(Basis.IDENTITY,Vector3(x,.105,rear+face*1.3)),Vector3(0,0,-face*2.6)):
+			print("OPEN DORM REAR ",block)
+			failed+=1
 		for side in [-1,1]:
-			if not await check_switchback("DORM "+str([x,z,side]),x+side*block[2],front+1,front-7.92,1.4,false):failed+=1
+			if not await check_switchback("DORM "+str([x,z,side]),x+side*axis,front+face,front-face*7.92,1.4*face,false):failed+=1
 	print("DORMITORIES 5 STAIRCASES 10 ERRORS ",failed)
 	return failed
 

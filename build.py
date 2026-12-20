@@ -647,13 +647,14 @@ def glazed_wall(x,z,y,along_x,normal,length,bays,outer=True,privacy=False):
   part(a,0,lo-.029,width+.15,.35,.065,frame)
   part(a,-.105,lo-.102,width+.08,.084,.075,'beaf9e')
 
-def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclosed=False,floors=5,sign_over_flight=False):
+def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclosed=False,mirror=False,floors=5,sign_over_flight=False):
  assert sum((east,north,west))<=1
  along_x=east or west
  direction=-1 if (north or west) else 1
  height=3.6*floors
  # Local a spans the opening, b points in. The second flight returns to the gallery.
- def pt(a,b,h):return (x+direction*b,h,z+a) if along_x else (x+a,h,z+direction*b)
+ def across(a):return width-a if mirror else a
+ def pt(a,b,h):return (x+direction*b,h,z+a) if along_x else (x+across(a),h,z+direction*b)
  def slab(a,b,h,w,d,t,c,solid=False):
   box(*pt(a,b,h),d if along_x else w,t,w if along_x else d,c,solid)
  def rail(a,b,h,aa,bb,hh,r,c):
@@ -685,7 +686,7 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
  hit(*pt(mid,(front+back)/2,height/2),run if along_x else .1,height,.1 if along_x else run)
  for j in range(floors):
   y=.06+3.6*j
-  X,_,Z=pt(width,depth,0)
+  X,_,Z=pt(0 if mirror else width,depth,0)
   rooms.append([min(x,X),min(z,Z),max(x,X),max(z,Z),j,'楼梯间',[]])
   slab(mid,front/2,y-.126,width,front,.252,'e1ddd4' if enclosed else 'dfd6c5',True)
   if enclosed:
@@ -720,7 +721,7 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
    start,end=(front,back) if k==0 else (back,front)
    bottom=y+1.8*k
    # Last field selects X instead of Z as the axis of travel.
-   stairs.append([(z if along_x else x)+a,mid,(x if along_x else z)+direction*start,(x if along_x else z)+direction*end,bottom,bottom+1.8,along_x])
+   stairs.append([(z if along_x else x)+across(a),mid,(x if along_x else z)+direction*start,(x if along_x else z)+direction*end,bottom,bottom+1.8,along_x])
    step=(end-start)/12
    hand=mid+(.079 if k else -.079)
    side=width-.242 if k else .242
@@ -1125,6 +1126,18 @@ def teaching(z,count,floors,name):
    win_letters.append([x,.51,front])
 win_letters=[]
 teaching(26,24,3,'揽月楼')
+
+def honour_board(x,z):
+ box(x+.18,.091,z,1.82,.18,.58,'466590',True)
+ box(x+.18,.193,z,1.84,.036,.60,'9cdafa')
+ frame=[(-.48,.20),(-1.04,2.63),(.88,3.45),(1.06,.20),(-.48,.20)]
+ for (a,b),(u,v) in zip(frame,frame[1:]):
+  pipe((x+a,b,z-.09),(x+u,v,z-.09),.074,'89cafa',None,8)
+ box(x,1.421,z,1.23,2.43,.116,'203d9e',True)
+ sign(x,1.005,z+.084,'鲁明洋',.314,'fff0ab')
+ box(x,.765,z+.077,.78,.013,.01,'ffe795')
+ sign(x,.534,z+.084,'清华大学',.243,'fff3bb')
+honour_board(50.06,34.47)
 teaching(-3,28,4,'腾飞楼')
 
 # Library, canteens, halls, dormitories
@@ -1487,76 +1500,63 @@ def dorm_entry(x,z,s,name):
  sign(x,4.037,z+2.609*s,name,.718,'ffe5ae',0 if s>0 else 180)
  pad(x,z,2.53,.34,'b6a694',.069)
 
-def dorm_block(x,z,w,d,axis,entries):
+def dorm_block(x,z,w,d,name,facing=1):
  plan.append([x,z,w,d])
- west,east=x-w/2,x+w/2
- north,south=z-d/2,z+d/2
- front=north+9
- shafts=[(x+side*axis-2.8,x+side*axis+2.8) for side in (-1,1)]
- for a,b in shafts:switchback_stair(a,front,b-a,9,north=True)
- bays=[(west,shafts[0][0]),(shafts[0][1],shafts[1][0]),(shafts[1][1],east)]
+ # The back of each stair is flush with the rear facade. Its outer side is the end wall.
+ axis=w/2-2.8
+ rear=z-facing*d/2
+ entry=z+facing*d/2
+ front=rear+facing*9
+ span=w-11.2
+ for side in (-1,1):
+  switchback_stair(x+side*axis-2.8,front,5.6,9,north=facing>0,mirror=facing<0,enclosed=True)
  for j in range(5):
   y=.06+j*3.6
-  def wall(a,b,side):
-   if b-a>.01:glazed_wall((a+b)/2,z+side*(d/2-.1),y,True,side,b-a,max(1,round((b-a)/3.92)))
-  # Leave both stairwells open through every slab. Keep a continuous gallery in front.
-  box(x,y-.12,(front+south)/2,w,.24,south-front,'dfd9cc',True)
-  for a,b in bays:
-   box((a+b)/2,y-.12,north+4.5,b-a,.24,9,'e1dbce',True)
-   if not j and -1 in entries and a<x<b:
-    wall(a,x-3.2,-1)
-    wall(x+3.2,b,-1)
-    dorm_entry(x,north+.1,-1,entries[-1])
-   else:wall(a,b,-1)
-   # Continuous skirting on the exposed faces of the stair cores.
-   for u in (a+.029,b-.029):
-    if u<west+.1 or u>east-.1:continue
-    box(u,y+1.68,north+4.56,.058,3.36,8.86,'f4f0e6')
-    box(u,y+.48,north+4.56,.075,.96,8.86,'a7beba')
-    box(u,y+.08,north+4.56,.09,.16,8.86,'536674')
-   # Temporary open bays, with a clear central passage between the two entrances.
-   if b-a>5:
-    for side in (-1,1):
-     length=(b-a-3.9)/2
-     X=(a+b)/2+side*(1.95+length/2)
-     box(X,y+1.68,front-.09,length,3.36,.18,'f4f0e6',True)
-     box(X,y+.491,front+.012,length,.982,.026,'a7beba')
-     box(X,y+.085,front+.035,length,.17,.052,'536674')
-    box((a+b)/2,y+3.062,front-.09,3.9,.596,.18,cream,True)
-   for k in range(max(1,round((b-a)/5))):
-    X=a+(k+.5)*(b-a)/max(1,round((b-a)/5))
-    for Z in (north+2.48,north+6.38):box(X,y+3.27,Z,1.8,.084,.2,'fffae7')
+  # Brick outside, plaster and a washable dado on the inside.
+  def wall(X,Z,length,nx,nz):
+   for offset,cy,thick,h,c,solid in [(0,1.68,.2,3.36,'b46b60',True),(.106,1.68,.018,3.36,'f4f0e6',False),(.12,.47,.02,.94,'aec6c3',False),(.135,.073,.026,.146,'526572',False)]:
+    box(X-nx*offset,y+cy,Z-nz*offset,thick if nx else length,h,length if nx else thick,c,solid)
+  box(x,y-.12,(front+entry)/2,w,.24,d-9,'dfd9cc',True)
+  box(x,y-.12,rear+facing*4.5,span,.24,9,'e1dbce',True)
+  wall(x,rear+facing*.1,span,0,-facing)
   if not j:
-   wall(west,x-3.2,1)
-   wall(x+3.2,east,1)
-   dorm_entry(x,south-.1,1,entries[1])
-  else:wall(west,east,1)
+   for side in (-1,1):wall(x+side*(w/4+1.6),entry-facing*.1,w/2-3.2,0,facing)
+   dorm_entry(x,entry-facing*.1,facing,name)
+  else:wall(x,entry-facing*.1,w,0,facing)
   for side in (-1,1):
-   glazed_wall(x+side*(w/2-.1),z,y,False,side,d,3)
+   wall(x+side*(w/2-.1),(front+entry)/2,d-9,side,0)
    box(x,y+3.475,z+side*d/2,w+.23,.245,.26,'b46b60')
    box(x+side*w/2,y+3.475,z,.26,.245,d,'b46b60')
-   # Floor number on the wall beside the stair, clear of the entrance.
-   if axis<8:continue
-   X=x+side*(axis-3.56)
-   box(X,y+1.59,front+.053,1.13,.48,.046,'376872')
-   sign(X,y+1.59,front+.083,str(j+1)+' F',.308,cream)
+   X=x+side*(span/2+2.8)
+   box(X,y+1.68,rear-facing*.034,5.6,3.36,.064,'b46b60')
+   box(x+side*(w/2+.034),y+1.68,rear+facing*4.5,.064,3.36,9,'b46b60')
+   length=(span-3.9)/2
+   X=x+side*(1.95+length/2)
+   box(X,y+1.68,front-facing*.09,length,3.36,.18,'f4f0e6',True)
+   box(X,y+.491,front+facing*.012,length,.982,.026,'a7beba')
+   box(X,y+.085,front+facing*.035,length,.17,.052,'536674')
+   X=x+side*(span/2-.86)
+   box(X,y+1.59,front+facing*.053,1.13,.48,.046,'376872')
+   sign(X,y+1.59,front+facing*.083,str(j+1)+' F',.308,cream,0 if facing>0 else 180)
+  box(x,y+3.062,front-facing*.09,3.9,.596,.18,cream,True)
+  n=max(2,round(span/5))
+  for k in range(n):
+   X=x+span*((k+.5)/n-.5)
+   for t in (2.48,6.38):box(X,y+3.27,rear+facing*t,1.8,.084,.2,'fffae7')
   for k in range(-int(w/10),int(w/10)+1):
    X=x+k*4.84
-   box(X,y+3.224,front+2.14,1.93,.116,.24,'fffbe3')
-   for t in (-1,1):box(X+t*.73,y+3.313,front+2.14,.037,.093,.061,navy)
-  for t in (1.04,3.26):
-   pad(x,front+t,w-.38,.083,'997968',y+.006)
-  for k in range(1,int(w)):
-   pad(west+k,(front+south)/2,.012,south-front-.24,'c4b9ad',y+.003)
-  for k in range(1,int(south-front)):
-   pad(x,front+k,w-.39,.012,'c4b9ad',y+.004)
+   box(X,y+3.224,front+facing*2.14,1.93,.116,.24,'fffbe3')
+   for t in (-1,1):box(X+t*.73,y+3.313,front+facing*2.14,.037,.093,.061,navy)
+  for t in (1.04,3.26):pad(x,front+facing*t,w-.38,.083,'997968',y+.006)
+  for k in range(1,int(w)):pad(x-w/2+k,(front+entry)/2,.012,d-9.24,'c4b9ad',y+.003)
+  for k in range(1,int(d-9)):pad(x,front+facing*k,w-.39,.012,'c4b9ad',y+.004)
  box(x,17.895,z,w+.64,.33,d+.64,cream,True)
  box(x,18.21,z,w,.3,d,'927570')
  pad(x,z,w-1,d-1,'88858a',18.37)
  # Preserve the facade colour sequence used by the other campus buildings.
  for _ in range(10*(int(w/3.65)+int(d/5))):pick(glass)
 
-dorm_block(110,-79,21,17,6,{1:'女生公寓'})
+dorm_block(110,-79,21,17,'女生公寓')
 building(115,-109,15,10,1,'配电房')
 building(118,-60,8,6,1,'茶水房')
 # 06. The north gate sits on the raised end of the road seen from the dorm junction.
@@ -1629,9 +1629,8 @@ north_gate()
 # 07. The two boys' dorms border a single, car-free forecourt.
 def dorms():
  for z in [-110,-81]:
-  dorm_block(-32,z,51,15,16,{1:'女生公寓'})
-  entries={1:'男生公寓 · 北楼'} if z==-110 else {1:'男生公寓',-1:'男生公寓 · 南楼'}
-  dorm_block(28,z,51,15,16,entries)
+  dorm_block(-32,z,51,15,'女生公寓')
+  dorm_block(28,z,51,15,'男生公寓 · 北楼' if z==-110 else '男生公寓 · 南楼',1 if z==-110 else -1)
   for j in range(5):
    for X in [7,13,19,37,43,49]:
     Z=z+(7.98 if z==-110 else -7.98)

@@ -1,6 +1,6 @@
 # 放学以后 · 新郑实验高中
 
-Godot 4.4.1 三维校园漫游。17 位角色、可选校园 NPC、14 枚纪念章。非官方个人练习作品。
+Godot 4.4.1 三维校园漫游。18 位角色、可选校园 NPC、14 枚纪念章。非官方个人练习作品。
 
 [下载最新版本](https://github.com/Wuwenxun0506/AfterSchool/releases/latest) · [操作说明](操作说明.txt)
 
