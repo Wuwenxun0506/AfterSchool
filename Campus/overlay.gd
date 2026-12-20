@@ -240,8 +240,22 @@ func guide():
 	button(RESUME,"H    继续漫游",true)
 	button(EXIT,"Q    退出游戏")
 
+const LATER=Rect2(408,411,202,62)
+const DOWNLOAD=Rect2(630,411,242,62)
 func _draw():
-	if game==null or game.current<0:return
+	if game==null:return
+	if game.available!="":
+		draw_rect(Rect2(Vector2.ZERO,size),Color("081a2eaa"))
+		card(366,211,548,298,INK,26)
+		label(408,273,"放学以后    /    新版本",21,GOLD)
+		label(408,333,"发现新版本  "+game.available,34)
+		label(408,376,"当前版本  "+game.VERSION+"     ·     下载后请打开安装包",18,SOFT)
+		card(408,411,202,62,Color("315067"),16)
+		card(630,411,242,62,GOLD,16)
+		label(408,450,"稍后",22,PAPER,202)
+		label(630,450,"下载更新",22,INK,242)
+		return
+	if game.current<0:return
 	mouse_default_cursor_shape=CURSOR_POINTING_HAND if button_key(get_local_mouse_position())!=KEY_NONE else CURSOR_ARROW
 	if game.picker.visible:return
 	if game.map_on:

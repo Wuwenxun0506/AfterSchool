@@ -71,8 +71,67 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
+const VERSION="0.4.33"
+const REPO="Wuwenxun0506/AfterSchool"
+const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
+var available=""
+
+func check_update():
+	if not PACKAGES.has(OS.get_name()):return
+	var req=HTTPRequest.new()
+	add_child(req)
+	req.timeout=10
+	req.body_size_limit=512000
+	req.request_completed.connect(func(result,status,_headers,body):
+		req.queue_free()
+		if result!=HTTPRequest.RESULT_SUCCESS or status!=200:return
+		var info=JSON.parse_string(body.get_string_from_utf8())
+		var newer=release_version(info,VERSION,PACKAGES[OS.get_name()])
+		if newer=="":return
+		while picker.visible:await get_tree().process_frame
+		available=newer
+		if available!="":
+			clear_touch()
+			clear_sprint()
+			hud.queue_redraw()
+	)
+	if req.request("https://api.github.com/repos/"+REPO+"/releases/latest",["User-Agent: AfterSchool/"+VERSION])!=OK:
+		req.queue_free()
+
+static func release_version(info,current,package):
+	if not info is Dictionary or info.get("draft",true) or info.get("prerelease",true):return ""
+	var tag=info.get("tag_name","")
+	if not tag is String or not tag.begins_with("v"):return ""
+	var parts=tag.substr(1).split(".")
+	if parts.size()!=3 or not info.get("assets") is Array:return ""
+	var delta=0
+	var local=current.split(".")
+	for i in 3:
+		if str(int(parts[i]))!=parts[i] or int(parts[i])<0:return ""
+		if delta==0:delta=int(parts[i])-int(local[i])
+	if delta<=0:return ""
+	for asset in info.assets:
+		if asset is Dictionary and asset.get("name")==package and asset.get("state")=="uploaded":return tag.substr(1)
+	return ""
+
+func update_input(e):
+	var accept=false
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode not in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:return
+		accept=e.keycode!=KEY_ESCAPE
+	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+		if e is InputEventMouseButton and e.button_index!=MOUSE_BUTTON_LEFT:return
+		accept=hud.DOWNLOAD.has_point(e.position)
+		if not accept and not hud.LATER.has_point(e.position):return
+	else:return
+	if accept:
+		var url="https://github.com/"+REPO+"/releases/download/v"+available+"/"+PACKAGES[OS.get_name()]
+		if OS.shell_open(url)!=OK:OS.shell_open("https://github.com/"+REPO+"/releases/latest")
+	available=""
+	hud.queue_redraw()
+
 func _ready():
-	get_window().title="放学以后 · 新郑实验高中    0.4.33"
+	get_window().title="放学以后 · 新郑实验高中    "+VERSION
 	testing=OS.get_cmdline_user_args().has("cast") or OS.get_cmdline_user_args().has("check") or OS.get_cmdline_user_args().has("walk")
 	Engine.max_fps=45 if handheld else 90
 	if handheld:
@@ -173,6 +232,7 @@ func _ready():
 	if OS.get_cmdline_user_args().has("walk"):walk_check()
 	elif OS.get_cmdline_user_args().has("cast"):check_cast()
 	elif testing:verify()
+	elif not OS.has_feature("editor"):check_update()
 	print("READY ",get_child_count()," nodes")
 
 func add_glazing(panes):
@@ -686,7 +746,8 @@ func _notification(what):
 		var back=InputEventKey.new()
 		back.pressed=true
 		back.keycode=KEY_ESCAPE
-		handle_action(back)
+		if available!="":update_input(back)
+		else:handle_action(back)
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:clear_touch()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and not testing:
 		clear_sprint()
@@ -694,6 +755,9 @@ func _notification(what):
 
 func _input(e):
 	if testing:return
+	if available!="":
+		update_input(e)
+		return
 	if handheld and (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		touch_input(e)
 		return
@@ -770,6 +834,7 @@ func handle_action(e):
 
 func pressed(key):return float(Input.is_physical_key_pressed(key))
 func _physics_process(dt):
+	if available!="":return
 	if map_on or paused:return
 	if testing and not simulate:return
 	elapsed+=dt
@@ -816,6 +881,7 @@ func camera_pos():
 		camera.position=focus+dir*l
 		camera.rotation=Vector3(pitch+.088-min(.16,max(0.,5.35-l)*.058),yaw,0)
 func _process(dt):
+	if available!="":return
 	if not (map_on or paused):
 		timer=max(0.,timer-dt)
 		var best=10000.
