@@ -38,19 +38,34 @@ func stripe(x,z,w,d,c):
 const CLOSE_MAP=Rect2(1044,58,150,43)
 const CAST=Rect2(26,105,200,47)
 const NPC=Rect2(26,160,200,44)
-const CAST_PAUSE=Rect2(410,470,224,49)
-const NPC_PAUSE=Rect2(646,470,224,49)
+const CAST_PAUSE=Rect2(410,488,224,49)
+const NPC_PAUSE=Rect2(646,488,224,49)
 const VIEW=Rect2(958,649,134,44)
 const SETTINGS=Rect2(1100,649,152,44)
 const TIME=Rect2(172,57,65,34)
 const MINIMAP=Rect2(26,516,190,177)
 const STAMPS=Rect2(1036,26,216,49)
 const COLLECT=Rect2(977,97,275,46)
-const RESUME=Rect2(410,551,259,48)
-const EXIT=Rect2(681,551,189,48)
+const RESUME=Rect2(410,568,259,48)
+const EXIT=Rect2(681,568,189,48)
 const OPTIONS=[KEY_V,KEY_T,KEY_B,KEY_F11,KEY_M,KEY_R]
+const SENS_MIN=.2
+const SENS_MAX=3.0
+const SENS_STEP=.1
+const SENS_ROW=Rect2(410,434,460,46)
+const SENS_MINUS=Rect2(580,441,32,32)
+const SENS_PLUS=Rect2(830,441,32,32)
+const SENS_TRACK=Rect2(626,443,194,28)
+const SENS_TOUCH=Rect2(616,435,212,44)
+const SENS_DOWN=800001
+const SENS_UP=800002
+const SENS_DRAG=800003
 func option_box(i):
-	return Rect2(410+236*(i%2),282+63*floori(i/2.0),224,52)
+	return Rect2(410+236*(i%2),246+63*floori(i/2.0),224,52)
+static func sens_x(v):
+	return 630+(clampf(v,SENS_MIN,SENS_MAX)-SENS_MIN)/(SENS_MAX-SENS_MIN)*186.
+static func sens_at(x):
+	return snappedf(clampf((x-630)/186.,0.,1.)*(SENS_MAX-SENS_MIN)+SENS_MIN,SENS_STEP)
 func can_collect():
 	return game.timer<=0 and game.nearest>=0 and not game.visited.has(game.nearest)
 func destination(pt):
@@ -64,6 +79,9 @@ func button_key(pt):
 		if CLOSE_MAP.has_point(pt):return KEY_M
 		if destination(pt)>=0:return KEY_ENTER
 	elif game.paused:
+		if SENS_MINUS.has_point(pt):return SENS_DOWN
+		if SENS_PLUS.has_point(pt):return SENS_UP
+		if SENS_TRACK.has_point(pt):return SENS_DRAG
 		if CAST_PAUSE.has_point(pt):return KEY_C
 		if NPC_PAUSE.has_point(pt):return KEY_N
 		if RESUME.has_point(pt):return KEY_H
@@ -223,22 +241,37 @@ func chart():
 
 func guide():
 	draw_rect(Rect2(0,0,1280,720),Color("1024379c"))
-	card(369,96,542,527,DARK,24)
-	label(409,153,"暂停与设置",30)
-	label(657,150,"放学以后   /   新郑实高",17,GOLD)
-	label(410,204,"左侧移动    推到底奔跑    右侧滑动调视角" if game.handheld else "W A S D   移动      连按两次 W 并按住奔跑      空格   跳跃",16,SOFT)
-	label(410,238,"点击小地图传送    走近星标后点击收集" if game.handheld else "↑ ↓   抬头 / 低头      ← →   转向      E   收集纪念章",16,SOFT)
+	card(369,62,542,580,DARK,24)
+	label(409,117,"暂停与设置",30)
+	label(657,114,"放学以后   /   新郑实高",17,GOLD)
+	label(410,171,"鼠标 转动视角    按住 Alt 显示指针    滚轮 缩放" if not game.handheld else "左侧移动    推到底奔跑    右侧滑动调视角",16,SOFT)
+	label(410,203,"WASD 移动  连按两次 W 奔跑  空格 跳跃  E 收集  方向键亦可" if not game.handheld else "点击小地图传送    走近星标后点击收集",16,SOFT)
 	var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
 	var titles=["V    切换到第三人称" if game.first else "V    切换到第一人称",
 		"T    切换到白天" if game.evening else "T    切换到黄昏",
 		"B    开启音效" if game.muted else "B    关闭音效",
 		"F11    窗口模式" if full else "F11    全屏模式","M    校园地图","R    回到南门"]
 	for i in range(titles.size()):button(option_box(i),titles[i])
+	sensitivity()
 	button(CAST_PAUSE,"C   切换角色  ·  "+game.Player.NAMES[game.avatar.index])
 	button(NPC_PAUSE,"N   校园 NPC  ·  %d 人"%game.students.size())
-	label(410,541,"Tab   隐藏或显示界面        Esc   继续漫游",16,SOFT)
+	label(410,560,"Tab   隐藏或显示界面        Esc   继续漫游",16,SOFT)
 	button(RESUME,"H    继续漫游",true)
 	button(EXIT,"Q    退出游戏")
+
+func sensitivity():
+	card(SENS_ROW.position.x,SENS_ROW.position.y,SENS_ROW.size.x,SENS_ROW.size.y,Color("315067"),10)
+	label(424,462,"视角灵敏度" if game.handheld else "鼠标灵敏度",17,PAPER,105)
+	label(529,462,"%.1f×"%game.mouse_sens,17,GOLD,42)
+	for r in [SENS_MINUS,SENS_PLUS]:
+		var hot=r.has_point(get_local_mouse_position())
+		card(r.position.x,r.position.y,r.size.x,r.size.y,PAPER if hot else Color("3d5f74"),8)
+		label(r.position.x,r.position.y+23,"-" if r==SENS_MINUS else "+",20,INK if hot else PAPER,r.size.x)
+	card(630,454,186,6,Color("172c3c"),3)
+	var kx=sens_x(game.mouse_sens)
+	if kx>631:card(630,454,kx-630,6,GOLD,3)
+	draw_circle(Vector2(kx,457),11,INK)
+	draw_circle(Vector2(kx,457),8.5,GOLD)
 
 const LATER=Rect2(408,411,202,62)
 const DOWNLOAD=Rect2(630,411,242,62)
@@ -350,7 +383,7 @@ func _draw():
 			label(328,56,"左侧移动   ·   推到底奔跑   ·   右侧滑动调视角",20,PAPER,624)
 	elif not game.started:
 		card(391,24,498,50,DARK,15)
-		label(391,56,"WASD 移动    ·    方向键调视角    ·    连按两次 W 奔跑",18,PAPER,498)
+		label(391,56,"鼠标转动视角    ·    WASD 移动    ·    连按两次 W 奔跑",18,PAPER,498)
 	button(CAST,"C  切换角色  ·  "+game.Player.NAMES[game.avatar.index])
 	button(NPC,"N  校园 NPC  ·  %d 人"%game.students.size())
 	button(VIEW,"V   切换人称")

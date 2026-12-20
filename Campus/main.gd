@@ -44,6 +44,14 @@ var toast=""
 var timer=0.0
 var visited=[]
 var muted=false
+const SENS_FILE="user://sensitivity.txt"
+var mouse_sens=1.0
+var sens_drag=false
+var perf_time=0.0
+var perf_frames=0
+var perf_hold=0.0
+var screen_hz=60.0
+var hud_clock=0
 var elapsed=0.0
 # Label, landing position, view yaw, stamp position, subtitle
 var sites=[
@@ -101,6 +109,7 @@ func check_update(fallback=false):
 		available=newer
 		clear_touch()
 		clear_sprint()
+		sync_mouse_mode()
 		hud.queue_redraw()
 	)
 	if req.request(url,["User-Agent: AfterSchool/"+VERSION])!=OK:
@@ -148,15 +157,22 @@ func update_input(e):
 		var url="https://github.com/"+REPO+"/releases/download/v"+available+"/"+PACKAGES[OS.get_name()]
 		if OS.shell_open(url)!=OK:OS.shell_open("https://github.com/"+REPO+"/releases/latest")
 	available=""
+	sync_mouse_mode(true)
 	hud.queue_redraw()
 
 func _ready():
 	get_window().title="放学以后 · 新郑实验高中    "+VERSION
 	testing=OS.get_cmdline_user_args().has("cast") or OS.get_cmdline_user_args().has("check") or OS.get_cmdline_user_args().has("walk")
-	Engine.max_fps=45 if handheld else 90
+	var hz=DisplayServer.screen_get_refresh_rate()
+	screen_hz=clampf(hz if hz>0. else 60.,60.,120.)
+	Engine.max_fps=60 if IS_WEB else 120
+	if not testing:
+		if handheld:Engine.physics_ticks_per_second=int(round(screen_hz))
+		elif not IS_WEB:Engine.physics_ticks_per_second=120
 	if handheld:
 		get_viewport().msaa_3d=Viewport.MSAA_DISABLED
-		get_viewport().scaling_3d_scale=.76
+		get_viewport().scaling_3d_scale=.72
+		RenderingServer.directional_shadow_atlas_set_size(2048,true)
 		get_tree().quit_on_go_back=false
 	font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","DengXian","SimHei"])
 	font.font_weight=600
@@ -198,6 +214,7 @@ func _ready():
 	body.collision_layer=2
 	body.collision_mask=1|4
 	avatar.index=load_player()
+	mouse_sens=load_sensitivity()
 	body.add_child(avatar)
 	add_child(camera)
 	camera.current=true
@@ -253,6 +270,7 @@ func _ready():
 	elif OS.get_cmdline_user_args().has("cast"):check_cast()
 	elif testing:verify()
 	elif not OS.has_feature("editor"):check_update()
+	sync_mouse_mode()
 	print("READY ",get_child_count()," nodes")
 
 func add_glazing(panes):
@@ -485,6 +503,9 @@ func daylight():
 	add_child(sun)
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=96
+	if handheld:
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance=72
 	sun.shadow_bias=.034
 	sun.shadow_normal_bias=1.13
 	sun.light_angular_distance=.55
@@ -645,6 +666,30 @@ func load_player():
 	if raw.is_valid_int() and int(raw)>=0 and int(raw)<Player.NAMES.size():return int(raw)
 	return Player.ORIGINAL
 
+func load_sensitivity():
+	var raw=""
+	if not testing:
+		if IS_WEB:
+			raw=str(JavaScriptBridge.eval("window.readSens()",true))
+		elif FileAccess.file_exists(SENS_FILE):
+			raw=FileAccess.get_file_as_string(SENS_FILE)
+	if raw.is_valid_float():return clampf(snappedf(raw.to_float(),Overlay.SENS_STEP),Overlay.SENS_MIN,Overlay.SENS_MAX)
+	return 1.0
+
+func save_sensitivity():
+	if testing:return
+	if IS_WEB:
+		JavaScriptBridge.eval("window.writeSens("+str(mouse_sens)+")",true)
+	else:
+		var f=FileAccess.open(SENS_FILE,FileAccess.WRITE)
+		if f:f.store_string("%.2f"%mouse_sens)
+
+func set_sensitivity(v):
+	var next=clampf(snappedf(v,Overlay.SENS_STEP),Overlay.SENS_MIN,Overlay.SENS_MAX)
+	if is_equal_approx(next,mouse_sens):return
+	mouse_sens=next
+	save_sensitivity()
+
 func change_player(i):
 	if i==avatar.index:return
 	var old=avatar
@@ -708,30 +753,68 @@ func travel(i):
 func menu(pause_now,show_map=false):
 	clear_sprint()
 	clear_touch()
+	sens_drag=false
 	paused=pause_now
 	map_on=show_map
 	if not paused and not map_on:started=true
 	if show_map:map_choice=clampi(current,0,sites.size()-1)
 	for a in sounds:a.stream_paused=paused or map_on
+	sync_mouse_mode()
 
 var handheld=OS.has_feature("android") or OS.has_feature("ios") or OS.get_cmdline_user_args().has("touch")
+var IS_WEB=OS.has_feature("web")
+const LOOK_SENS=.0024
 var fingers={}
 var move_pad=Vector2(377,526)
 var look_pad=Vector2(1090,465)
 var stick=Vector2.ZERO
 var jump_at=Vector2(887,537)
+# True while Alt temporarily hands the cursor back to the HUD.
+var alt_free=false
+var focused=true
 
 func clear_touch():
 	fingers.clear()
 	stick=Vector2.ZERO
 
+func web_pointer_locked():
+	return JavaScriptBridge.eval("document.pointerLockElement===document.getElementById('game')",true)==true
+
+func mouse_captured():
+	if IS_WEB:return web_pointer_locked()
+	return Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
+
+func wants_capture():
+	if testing or handheld or not focused:return false
+	return not (alt_free or available!="" or paused or map_on or picker.visible)
+
+func sync_mouse_mode(gesture=false):
+	if testing or handheld:return
+	var want=wants_capture()
+	if not IS_WEB:
+		var mode=Input.MOUSE_MODE_CAPTURED if want else Input.MOUSE_MODE_VISIBLE
+		if Input.mouse_mode!=mode:Input.mouse_mode=mode
+		return
+	# Browsers only grant pointer lock from inside a fresh user gesture.
+	if not want:
+		if Input.mouse_mode!=Input.MOUSE_MODE_VISIBLE:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	elif gesture and not web_pointer_locked():
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+
 func touch_input(e):
 	if e is InputEventScreenTouch:
 		if not e.pressed:
 			if fingers.get(e.index)=="move":stick=Vector2.ZERO
+			if fingers.get(e.index)=="sens":sens_drag=false
 			fingers.erase(e.index)
 			return
 		if paused or map_on or picker.visible:
+			if paused and not map_on and not picker.visible and Overlay.SENS_TOUCH.has_point(e.position):
+				fingers[e.index]="sens"
+				sens_drag=true
+				set_sensitivity(Overlay.sens_at(e.position.x))
+				return
 			tap(e.position)
 			return
 		if e.position.distance_to(move_pad)<145:
@@ -751,8 +834,10 @@ func touch_input(e):
 		stick=((e.position-move_pad)/100.).limit_length()
 		if stick.length()<.12:stick=Vector2.ZERO
 	elif fingers.get(e.index)=="look" and e is InputEventScreenDrag:
-		yaw-=e.relative.x*.0048
-		pitch=clampf(pitch-e.relative.y*.004,-1.05,.79)
+		yaw-=e.relative.x*.0048*mouse_sens
+		pitch=clampf(pitch-e.relative.y*.004*mouse_sens,-1.05,.79)
+	elif fingers.get(e.index)=="sens" and e is InputEventScreenDrag:
+		set_sensitivity(Overlay.sens_at(e.position.x))
 
 func tap(at):
 	var click=InputEventMouseButton.new()
@@ -768,21 +853,49 @@ func _notification(what):
 		back.keycode=KEY_ESCAPE
 		if available!="":update_input(back)
 		else:handle_action(back)
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:clear_touch()
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		focused=false
+		alt_free=false
+		clear_touch()
+		sync_mouse_mode()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and not testing:
 		clear_sprint()
 		started=false
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN:
+		focused=true
+		sync_mouse_mode()
 
 func _input(e):
 	if testing:return
 	if available!="":
+		var pick=(e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed)
 		update_input(e)
+		if available=="":sync_mouse_mode(pick)
 		return
 	if handheld and (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		touch_input(e)
 		return
 	if handheld and e is InputEventMouseButton and e.device==InputEvent.DEVICE_ID_EMULATION:return
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:sens_drag=false
+	if e is InputEventKey and (e.keycode==KEY_ALT or e.physical_keycode==KEY_ALT):
+		alt_free=e.pressed
+		sync_mouse_mode()
+		return
+	if e is InputEventMouseMotion:
+		if mouse_captured():
+			var sens=LOOK_SENS*mouse_sens
+			yaw-=e.relative.x*sens
+			pitch=clampf(pitch-e.relative.y*sens,-1.05,.79)
+		elif paused and not map_on and sens_drag and (e.button_mask&MOUSE_BUTTON_MASK_LEFT)!=0:
+			set_sensitivity(Overlay.sens_at(e.position.x))
+		return
+	if e is InputEventMouseButton and mouse_captured():
+		if e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_UP:distance=clampf(distance-.42,3.2,8.4)
+		elif e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_DOWN:distance=clampf(distance+.42,3.2,8.4)
+		return
+	var gesture=(e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed)
 	handle_action(e)
+	sync_mouse_mode(gesture)
 
 func handle_action(e):
 	var key=KEY_NONE
@@ -802,6 +915,11 @@ func handle_action(e):
 	if key in [KEY_C,KEY_N] and not map_on:
 		picker.open(key==KEY_N)
 		return
+	if key==Overlay.SENS_DOWN:set_sensitivity(mouse_sens-Overlay.SENS_STEP)
+	elif key==Overlay.SENS_UP:set_sensitivity(mouse_sens+Overlay.SENS_STEP)
+	elif key==Overlay.SENS_DRAG:
+		sens_drag=true
+		set_sensitivity(Overlay.sens_at(e.position.x))
 	match key:
 		KEY_H:
 			menu(not paused)
@@ -821,6 +939,8 @@ func handle_action(e):
 			return
 	if paused:
 		if key==KEY_R:menu(false)
+		elif key in [KEY_LEFT,KEY_MINUS,KEY_KP_SUBTRACT]:set_sensitivity(mouse_sens-Overlay.SENS_STEP)
+		elif key in [KEY_RIGHT,KEY_EQUAL,KEY_KP_ADD]:set_sensitivity(mouse_sens+Overlay.SENS_STEP)
 		elif key not in [KEY_M,KEY_V,KEY_T,KEY_B]:return
 	if key==KEY_M:
 		menu(false,not map_on)
@@ -900,8 +1020,35 @@ func camera_pos():
 	else:
 		camera.position=focus+dir*l
 		camera.rotation=Vector3(pitch+.088-min(.16,max(0.,5.35-l)*.058),yaw,0)
+func tune_resolution(dt):
+	if paused or map_on or picker.visible:return
+	perf_time+=dt
+	perf_frames+=1
+	if perf_time<1.25:return
+	var fps=perf_frames/perf_time
+	perf_time=0.0
+	perf_frames=0
+	var target=clampf(screen_hz,60.,120.)
+	var vp=get_viewport()
+	var scale=vp.scaling_3d_scale
+	if fps<target*.875:
+		scale=maxf(.5,scale-.08)
+		perf_hold=8.0
+	elif fps>target*.98 and perf_hold<=0.:
+		scale=minf(.9,scale+.03)
+	perf_hold=maxf(0.,perf_hold-1.25)
+	if not is_equal_approx(scale,vp.scaling_3d_scale):vp.scaling_3d_scale=scale
+
 func _process(dt):
 	if available!="":return
+	if handheld:tune_resolution(dt)
+	# Browsers grant and drop pointer lock on their own; mirror the real state.
+	if IS_WEB and not testing and not handheld:
+		var locked=web_pointer_locked()
+		if locked and wants_capture():
+			if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+		elif locked or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	if not (map_on or paused):
 		timer=max(0.,timer-dt)
 		var best=10000.
@@ -932,7 +1079,9 @@ func _process(dt):
 				if tag.visible:
 					tag.pixel_size=clampf(dist*.00059,.002,.013)
 					tag.position.y=2.04+tag.pixel_size*34.
-	hud.queue_redraw()
+	# Redrawing the 2D HUD at 30 Hz leaves more CPU time for the 3D scene on phones.
+	hud_clock+=1
+	if not handheld or hud_clock%2==0:hud.queue_redraw()
 var simulate=false
 var test_axis=Vector3.ZERO
 func walk_to(x,z):

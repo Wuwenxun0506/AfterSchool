@@ -36,7 +36,7 @@ footer{bottom:5vh;right:max(7vw,205px);justify-content:space-between;flex-wrap:w
 <p class="intro">穿过南大门，找齐 14 枚校园纪念章。</p>
 <div id="bar"><i style="width:2%"></i></div>
 <p id="status" role="status">正在加载校园…</p><button id="play" class="yellow" hidden>进入校园</button></main>
-<footer><span id="controls">WASD 移动　方向键调视角　连按两次 W 奔跑　M 地图　H 暂停</span>
+<footer><span id="controls">鼠标转动视角　WASD 移动　按住 Alt 显示指针　连按两次 W 奔跑　M 地图　H 暂停</span>
 <span class="notes">网页版 __VERSION__　·　非官方校园游戏　·　<a href="credits.txt" target="_blank" rel="noopener">许可</a></span></footer>
 </section>
 <div id="pads" hidden><div class="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="Space">跳跃</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button></div>
@@ -57,6 +57,8 @@ window.readRoster=()=>{try{return localStorage.getItem(rosterKey)??''}catch{retu
 window.writeRoster=ids=>{try{localStorage.setItem(rosterKey,JSON.stringify(ids));return true}catch{return false}};
 window.readPlayer=()=>{try{return localStorage.getItem('xzsy.campus.player.v1')??'6'}catch{return '6'}};
 window.writePlayer=i=>{try{localStorage.setItem('xzsy.campus.player.v1',String(i))}catch{}};
+window.readSens=()=>{try{return localStorage.getItem('xzsy.campus.sens.v1')??''}catch{return ''}};
+window.writeSens=v=>{try{localStorage.setItem('xzsy.campus.sens.v1',String(v))}catch{}};
 const saveKey='xzsy.campus.stamps.v1';
 window.campusLoad=()=>{try{const v=JSON.parse(localStorage.getItem(saveKey)||'[]');return JSON.stringify(Array.isArray(v)?v:[])}catch{saved=false;return '[]'}};
 window.campusSave=v=>{try{localStorage.setItem(saveKey,JSON.stringify(v))}catch{saved=false}};
@@ -73,7 +75,7 @@ window.campusFetch=async file=>{
  }});
  return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')),{headers:{'content-type':file.endsWith('.wasm')?'application/wasm':'application/octet-stream','content-length':meta.size}})
 };
-function openGame(){if(!ready||started)return;started=true;$('#cover').hidden=true;canvas.focus();campusMenu(menuOpen)}
+function openGame(){if(!ready||started)return;started=true;$('#cover').hidden=true;canvas.focus();if(canvas.requestPointerLock)canvas.requestPointerLock();campusMenu(menuOpen)}
 function showReady(){
  if(ready)return;ready=true;clearTimeout(timer);$('#bar').hidden=true;play.hidden=false;
  let count=JSON.parse(campusLoad()).length;
