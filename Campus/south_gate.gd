@@ -15,13 +15,20 @@ var signal_light=StandardMaterial3D.new()
 var collider=CollisionShape3D.new()
 var fraction=0.0
 var hold=0.0
-var materials={}
-var glass=StandardMaterial3D.new()
+static var _shared_boxes := {}
+static var _shared_roller: CylinderMesh = null
+static var _shared_materials := {}
+var materials: Dictionary = _shared_materials
+var glass = StandardMaterial3D.new()
 
 func block(parent,at,dimensions,code):
 	var a=MeshInstance3D.new()
-	a.mesh=BoxMesh.new()
-	a.mesh.size=dimensions
+	var bkey := "%.3f_%.3f_%.3f" % [dimensions.x, dimensions.y, dimensions.z]
+	if not _shared_boxes.has(bkey):
+		var bm := BoxMesh.new()
+		bm.size = dimensions
+		_shared_boxes[bkey] = bm
+	a.mesh = _shared_boxes[bkey]
 	if code is Material:
 		a.material_override=code
 	else:
@@ -31,6 +38,8 @@ func block(parent,at,dimensions,code):
 			mat.roughness=.47
 			materials[code]=mat
 		a.material_override=materials[code]
+	if maxf(dimensions.x, maxf(dimensions.y, dimensions.z)) < 0.30 or minf(dimensions.x, minf(dimensions.y, dimensions.z)) < 0.03:
+		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(a)
 	a.position=at
 	return a
@@ -57,10 +66,13 @@ func _ready():
 				block(p,Vector3(s*.223,y,0),Vector3(.237,.079,.099),TAPE)
 		for j in [-1,1]:
 			var roller=block(p,Vector3(j*.357,.115,0),Vector3(.14,.14,.10),RIM)
-			roller.mesh=CylinderMesh.new()
-			roller.mesh.top_radius=.087
-			roller.mesh.bottom_radius=.087
-			roller.mesh.height=.084
+			if _shared_roller == null:
+				_shared_roller = CylinderMesh.new()
+				_shared_roller.top_radius = 0.087
+				_shared_roller.bottom_radius = 0.087
+				_shared_roller.height = 0.084
+			roller.mesh = _shared_roller
+			roller.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			roller.rotation.x=PI/2
 	add_child(motor)
 	motor.position.z=TRACK+.26

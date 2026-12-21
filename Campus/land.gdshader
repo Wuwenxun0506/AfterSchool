@@ -1,12 +1,16 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D shade : filter_linear_mipmap,repeat_disable;
+uniform sampler2D pave_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 paint;
 uniform float sunset=0.0;
 uniform float campus_time=0.0;
 uniform float high_detail=1.0;
+uniform vec3 sun_dir=vec3(0.42,0.74,0.52);
 
 float hash(vec2 p) {
  vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -25,14 +29,30 @@ float edge(vec2 p,float size) {
  vec2 f=abs(fract(p+.5)-.5);
  vec2 fw=max(fwidth(p),vec2(.001));
  vec2 e=1.-smoothstep(vec2(size),vec2(size)+fw*1.25,f);
- // 远处线条过密时柔和消隐，彻底消除远景砖缝马赛克闪烁
  float alias_fade=1.-smoothstep(.25,.65,max(fw.x,fw.y));
  return max(e.x,e.y)*alias_fade;
 }
 void vertex(){
- // 强化多层薄地面在远处的高度分离，根治地面叠加闪烁（Z-Fighting）
+ float cam_d=distance(CAMERA_POSITION_WORLD,VERTEX);
+ float far_sep=smoothstep(12.,85.,cam_d);
+ // 1. 地面多层薄片远距高度分离，根治地面 Z-Fighting
  if (VERTEX.y>0.0 && VERTEX.y<.14 && NORMAL.y>.99) {
-   VERTEX.y+=VERTEX.y*.78*smoothstep(16.,88.,distance(CAMERA_POSITION_WORLD,VERTEX));
+   VERTEX.y+=VERTEX.y*.78*smoothstep(16.,88.,cam_d);
+ }
+ // 2. 教学楼立面紧贴薄片（窗格条/玻璃/窗框/内墙粉刷层）分层法线微推，根治教学楼远景一闪一闪穿模
+ if (abs(NORMAL.y)<.15 && VERTEX.y>.5 && far_sep>.001) {
+   vec3 vc=COLOR.rgb;
+   float push=0.0;
+   if (vc.r>.92 && vc.g>.92 && vc.b>.90) {
+      push=0.030;
+   } else if (vc.b>vc.r+.121 && vc.b>vc.g+.035 && vc.r>.15 && vc.r<.53) {
+      push=0.020;
+   } else if (vc.r>.75 && vc.g>.70 && vc.b>.60) {
+      push=0.011;
+   }
+   if (push>0.0) {
+      VERTEX+=NORMAL*(push*far_sep);
+   }
  }
  if(VERTEX.y>17.8 && VERTEX.z>64.8 && VERTEX.z<65.4 && COLOR.g<.21 && COLOR.r>.81){
    VERTEX.z+=sin(campus_time*3.7+VERTEX.x*3.)*.154;
@@ -42,9 +62,24 @@ void vertex(){
  paint=COLOR;
 }
 void fragment(){
+ // 1. 湖面平面镜像相机位于水面下方（y < 0.02）向上仰视时，剔除湖面平齐及以下地面片元，确保倒影清晰零遮挡！
+ if (CAMERA_POSITION_WORLD.y < 0.02 && wp.y < 0.075) discard;
+
  vec3 c=paint.rgb;
  vec3 a=abs(wn);
  vec2 p=wp.xz;
+ // 2. 精准挖穿原版湖心亭水池内的所有水平底板层（缩湖后 18x24m：x∈[33,51], z∈[-53,-29]），彻底露出向下深 1.28m 的真 3D 活水池塘！
+ bool in_pond_box = p.x > 33.02 && p.x < 50.98 && p.y > -52.98 && p.y < -29.02;
+ if (in_pond_box) {
+    if (a.y > 0.96 && wp.y < 0.068) discard;
+    bool on_bridge = abs(p.x - 42.0) < 1.95 && p.y > -53.5 && p.y < -28.5;
+    bool on_pavilion = length(p - vec2(42.0, -41.0)) < 4.35;
+    if (!on_bridge && !on_pavilion && wp.y > 0.055 && wp.y < 0.42) {
+       bool is_old_pad = c.g > c.r + 0.08 && c.g > c.b + 0.05;
+       bool is_old_bud = c.r > 0.82 && c.b > 0.65 && c.r > c.g + 0.12;
+       if (is_old_pad || is_old_bud) discard;
+    }
+ }
  vec2 wall=vec2(a.z>.5?wp.x:wp.z,wp.y);
  float dist_cam=length(VERTEX);
  float farfade=1.-smoothstep(16.,58.,dist_cam);
@@ -77,14 +112,20 @@ void fragment(){
  } else if(a.y>.96 && wp.y<.14) {
     m=mix(.58,1.,ao);
     float coarse=fbm2(p*.55);
-    // 用平滑连续双线性噪声替代高频像素 hash，彻底告别地面马赛克颗粒闪烁
     float fine=noise2(p*10.5);
     if (c.r>.64 && c.b>.49 && c.g>.54) {
-       // 广场暖色地砖：温润石材质感 + 柔和砖缝
+       // 广场暖色地砖：融合 Poly Haven CC0 真实石板微纹理（严格保住原版暖色调）
        vec2 tile=p*vec2(1.1,1.65);
        tile.x+=.5*mod(floor(tile.y),2.);
        c*=.905+.062*hash(floor(tile))-.115*edge(tile,.006)*farfade;
-       c+=(coarse-.5)*.032+(fine-.5)*.024*farfade;
+       if(high_detail>.5){
+          float pt=dot(texture(pave_tex,p*.22).rgb,vec3(.3,.59,.11));
+          float pt2=dot(texture(pave_tex,p*.065+vec2(.31,.17)).rgb,vec3(.3,.59,.11));
+          float detail=mix(pt,pt2,.35);
+          c*=mix(1.0,0.82+0.36*detail,0.45*farfade+0.15);
+       } else {
+          c+=(coarse-.5)*.032+(fine-.5)*.024*farfade;
+       }
        rough=.76;
        spec_amt=.26;
        if(high_detail>.5 && farfade>.08){
@@ -93,29 +134,36 @@ void fragment(){
           bump_w=vec3(bx,0.,bz)*.11*farfade;
        }
     } else if(c.b>c.r+.16 && c.g>c.r+.22 && wp.y>.054 && p.x>30. && p.x<54. && p.y< -26. && p.y> -56.) {
-       // 湖心亭清澈动态湖水 + 阳光波光反射
-       vec2 water=p*vec2(.95,5.2);
-       float val=noise2(water+campus_time*.48)+noise2(water*1.63-vec2(.42,.15)*campus_time)*.5;
-       c=mix(vec3(.045,.32,.43),vec3(.19,.65,.65),smoothstep(.2,1.08,val));
-       c=mix(c,vec3(.95,1.,.96),smoothstep(1.15,1.24,val)*.53);
-       rough=.10;
-       spec_amt=1.25;
-       if(high_detail>.5){
-          float wx=noise2(water+vec2(.09,0.)+campus_time*.48)-noise2(water-vec2(.09,0.)+campus_time*.48);
-          float wz=noise2(water+vec2(0.,.09)-campus_time*.34)-noise2(water-vec2(0.,.09)-campus_time*.34);
-          bump_w=vec3(wx,0.,wz)*.28;
-       }
+       // 湖心亭真实湖底（水面由独立的实时平面镜面反射节点 lake_water.gd 在 y=0.072 渲染）
+       c=vec3(.04,.18,.20)*(.85+.25*coarse);
+       rough=.90;
+       spec_amt=.05;
     } else if (c.g>c.r+.07) {
-       // 草坪与球场草皮：柔润自然起伏，无颗粒马赛克
-       c*=mix(vec3(.77,.91,.98),vec3(1.02,1.04,.88),coarse);
-       c*=.92+.12*coarse+.05*noise2(p*3.2)+.04*(fine-.5)*farfade;
+       // 校园草坪与球场草皮：融合 Poly Haven CC0 真实航拍草坪多尺度肌理（消除重复感与塑料平感）
+       if(high_detail>.5){
+          vec3 g1=texture(grass_tex,p*.11).rgb;
+          vec3 g2=texture(grass_tex,vec2(-p.y,p.x)*.052).rgb;
+          float gl=dot(mix(g1,g2,.40),vec3(.3,.59,.11));
+          c*=mix(vec3(.78,.91,.96),vec3(1.03,1.05,.88),coarse);
+          c*=mix(0.84,1.16,clamp(gl*1.35,0.0,1.0));
+       } else {
+          c*=mix(vec3(.77,.91,.98),vec3(1.02,1.04,.88),coarse);
+          c*=.92+.12*coarse+.05*noise2(p*3.2)+.04*(fine-.5)*farfade;
+       }
        rough=.92;
        spec_amt=.10;
     } else if(c.r<.64) {
-       // 柏油马路：细腻沥青微质感 + 柔和微光泽
-       float asphalt=fbm2(p*2.8);
-       c*=vec3(.93,.975,1.02);
-       c*=.84+.085*coarse+.055*(asphalt-.5)*farfade;
+       // 柏油马路：融合 Poly Haven CC0 真实沥青颗粒子细节
+       if(high_detail>.5){
+          float a1=dot(texture(asphalt_tex,p*.19).rgb,vec3(.3,.59,.11));
+          float a2=dot(texture(asphalt_tex,p*.06).rgb,vec3(.3,.59,.11));
+          float ad=mix(a1,a2,.35);
+          c*=vec3(.93,.975,1.02)*(0.76+0.44*ad);
+       } else {
+          float asphalt=fbm2(p*2.8);
+          c*=vec3(.93,.975,1.02);
+          c*=.84+.085*coarse+.055*(asphalt-.5)*farfade;
+       }
        rough=.78;
        spec_amt=.28;
        if(high_detail>.5 && farfade>.08){
@@ -127,48 +175,79 @@ void fragment(){
     m*=.98+.04*noise2(p*.22);
  } else if (a.x>.98 || a.z>.98) {
     if(c.r>c.g+.17 && c.g>.285 && c.g<.65 && wp.y>1.05 && c.b>.23 && c.r>.60){
-       // 写实红砖墙：保住浓郁红砖色 + 立体砖块明暗差 + 柔和水泥灰缝 + 墙脚扎根阴影
+       // 写实红砖墙：保住浓郁红砖原色 + 砖块自然色差 + 柔和水泥灰缝 + 楼层檐口自然压暗
        vec2 br=wall*vec2(2.6,5.8);
        br.x+=.5*mod(floor(br.y),2.);
        float brick_var=hash(floor(br));
        float gap=edge(br,.014);
-       c*=mix(vec3(.93,.91,.92),vec3(1.04,1.01,.98),brick_var)*farfade + (1.-farfade);
+       c*=mix(vec3(.92,.90,.91),vec3(1.05,1.01,.98),brick_var)*farfade + (1.-farfade);
        c*=vec3(.965,.896,.876);
-       c=mix(c,vec3(.76,.73,.69),gap*.24*farfade);
-       // 墙脚自然接地压暗 + 楼层腰线下微微阴凉感
+       c=mix(c,vec3(.76,.73,.69),gap*.25*farfade);
        c*=mix(vec3(.80,.72,.72),vec3(1.),bottom);
-       c*=.96+.04*smoothstep(0.,.35,level);
+       c*=.95+.05*smoothstep(0.,.38,level);
        c+=.022*(fbm2(wall*1.4)-.5);
        rough=.88;
        spec_amt=.14;
        if(high_detail>.5 && farfade>.08){
-          float bw=(noise2(wall*4.2)-.5)*.12;
-          bump_w=(a.z>.5 ? vec3(bw,(gap-.5)*.20,0.) : vec3(0.,(gap-.5)*.20,bw))*farfade;
+          float bw=(noise2(wall*4.2)-.5)*.14;
+          bump_w=(a.z>.5 ? vec3(bw,(gap-.5)*.22,0.) : vec3(0.,(gap-.5)*.22,bw))*farfade;
        }
     } else if(c.b>c.r+.121 && c.b>c.g+.035 && c.r>.15 && c.r<.53) {
-       // 优质通透写实玻璃窗：天空渐变倒影 + 云影层次 + 斜向反光 + 太阳镜面高光
+       // 写实建筑玻璃窗（借鉴 swjtu-3d 建筑窗格绘制层次）：
+       // 窗洞纵深渐变 + 随机半拉米灰百叶窗/窗帘 + 清晰细窗框凹影 + 天空反光 + 黄昏教室暖灯
        float h=smoothstep(.6,16.,wp.y);
+       vec2 cell_id=floor(wall/vec2(1.45,3.6));
+       vec2 cell_uv=fract(wall/vec2(1.45,3.6));
+       float room_r=hash(cell_id);
+       float win_v=clamp((fract(wp.y/3.6)-0.18)/0.64,0.0,1.0);
+
+       // 1. 窗内深邃纵深渐变（上深下透）与天空柔和倒影
        vec2 uv=wall*vec2(.14,.28);
        float sky=smoothstep(.40,.58,fbm2(uv+VIEW.xy*.35));
-       vec3 reflected=mix(vec3(.12,.25,.34),vec3(.42,.69,.88),h);
-       c=mix(c,reflected,.62)+.10*sky;
+       vec3 interior_grad=mix(vec3(.13,.22,.28),vec3(.24,.39,.48),smoothstep(0.0,0.85,win_v));
+       vec3 reflected=mix(vec3(.16,.30,.40),vec3(.48,.74,.92),h);
+       c=mix(interior_grad,reflected,.56)+.09*sky;
+
+       // 2. 随机 42% 窗户半拉柔和米灰窗帘/百叶窗（打破千窗一面的平面感）
+       float has_blind=step(.58,room_r);
+       float blind_h=0.35+0.48*fract(room_r*7.3);
+       float in_blind=has_blind*step(1.0-blind_h,win_v);
+       float slat=0.92+0.08*sin(wp.y*34.0);
+       c=mix(c,vec3(.74,.73,.68)*slat,in_blind*0.46*(1.0-sunset*0.6));
+
+       // 3. 窗洞顶部凹陷阴影 + 细窗格铝框与 1px 暗影
+       float top_recess=smoothstep(0.76,0.96,win_v);
+       c*=mix(1.0,0.72,top_recess);
+       float mullion_x=1.0-smoothstep(0.0,0.032,min(cell_uv.x,1.0-cell_uv.x));
+       float mullion_y=1.0-smoothstep(0.0,0.025,abs(win_v-0.68));
+       float mullion=max(mullion_x,mullion_y)*farfade;
+       c=mix(c,vec3(.82,.81,.76),mullion*0.58);
+
+       // 4. 斜向清透玻璃高光带
        float streak=fract(wall.x*.27-wall.y*.16+VIEW.x*.11);
-       c+=.08*smoothstep(.88,.91,streak);
-       // 室内隐约深邃层次，黄昏亮起暖黄教室灯光
-       c=mix(c,vec3(.99,.72,.38),sunset*.70*step(.58,hash(floor(wall/vec2(3.5,3.6)))));
-       glow=.02+sunset*.25;
+       c+=.075*smoothstep(.88,.91,streak);
+
+       // 5. 黄昏/晚间教学楼与宿舍楼点亮温暖分层的室内灯火
+       if(sunset>.5){
+          float room_seed=hash(floor(wall/vec2(3.5,3.6)));
+          float lit_room=step(.40,room_seed);
+          float lamp_grad=0.68+0.42*smoothstep(.15,.85,win_v);
+          vec3 warm_lamp=mix(vec3(1.0,.76,.36),vec3(1.0,.88,.58),fract(room_seed*13.7))*lamp_grad;
+          c=mix(c,warm_lamp,lit_room*.80);
+          glow=.04+lit_room*.62;
+       } else {
+          glow=.02;
+       }
        rough=.12;
        spec_amt=1.18;
     } else if(c.r>.42 && c.r<.6 && c.g<.4) {
        c*=.92+.13*fbm2(wall*2.4)-.12*edge(wall*vec2(.55,1.3),.005)*farfade;
        rough=.86;
     } else if(c.r>.75 && c.g>.70 && c.b>.60) {
-       // 浅色/米黄墙面与窗台线条：细腻粉刷肌理 + 柔和层间接地压暗
        c*=.94+.045*(fbm2(wall*2.2)-.5)*farfade;
        rough=.86;
        spec_amt=.16;
     }
-    // 所有立面底部自然接触压暗，建筑更厚重贴地
     m*=mix(.82,1.,smoothstep(0.,.65,wp.y));
  } else if (c.g>c.r+.04 && c.g>c.b+.025){
     c*=mix(vec3(.65,.77,.78),vec3(1.12,1.09,.86),.5+.5*wn.y);
@@ -177,33 +256,33 @@ void fragment(){
     rough=.88;
     spec_amt=.16;
  }
- // 室内柔和采光与灯管
+ // 教学楼与宿舍楼室内柔和采光与晚间灯管
  if(school){
     float window_dist=abs(p.y-(p.y>10. ? 26. : -3.));
     float daylight=smoothstep(1.0,4.85,window_dist);
-    glow+=.30+.24*daylight+.16*sunset;
+    glow+=.30+.24*daylight+.34*sunset;
     if (wn.y>.9 && level>.55 && level<1.18) {
        float reflected_sky=.5+.5*cos(wp.x*1.8);
        c*=mix(vec3(1.),vec3(1.08,1.045,.985),daylight*reflected_sky);
     }
-    if(wn.y>.98)glow+=.066;
-    c*=vec3(1.03,1.01,.975);
-    if(level>2.81 && level<2.89 && c.r>.97 && c.g>.97 && c.b>.9)glow+=.95;
+    if(wn.y>.98)glow+=.066+.08*sunset;
+    c*=mix(vec3(1.03,1.01,.975),vec3(1.07,1.01,.90),sunset);
+    if(level>2.81 && level<2.89 && c.r>.97 && c.g>.97 && c.b>.9)glow+=.95+.65*sunset;
  }
  bool dorm=(abs(p.x+32.)<25.35 && min(abs(p.y+81.),abs(p.y+110.))<7.35)
          || (abs(p.x-28.)<28.55 && min(abs(p.y+79.75),abs(p.y+111.25))<8.10)
          || (abs(p.x-110.)<10.35 && abs(p.y+79.)<8.35);
  if(dorm && wp.y<17.82){
-    glow+=.27+.16*sunset;
-    c*=mix(vec3(1.),vec3(1.045,1.01,.965),sunset);
-    if(level>3.18 && level<3.39 && c.r>.95)glow+=.68;
+    glow+=.27+.28*sunset;
+    c*=mix(vec3(1.),vec3(1.06,1.00,.93),sunset);
+    if(level>3.18 && level<3.39 && c.r>.95)glow+=.68+.55*sunset;
  }
  if(west_hall){
-    glow+=.32+.18*sunset;
-    if(wn.y<-.95 && c.r>.93 && c.g>.93)glow+=.43;
+    glow+=.32+.24*sunset;
+    if(wn.y<-.95 && c.r>.93 && c.g>.93)glow+=.43+.35*sunset;
  }
  if(wp.x>70.2 && wp.x<113.8 && wp.z> -59.8 && wp.z< -22.2 && wp.y<12.42){
-    glow+=wp.y<7.22 ? .29 : .085;
+    glow+=wp.y<7.22 ? (.29+.20*sunset) : .085;
     if(p.x>79.75 && p.x<89.31 && abs(abs(p.y+41.)-11.6)<2.64 && c.r>.74 && c.b>.72 && c.r<.90){
        vec2 q=vec2(p.x+wp.y*.45,p.y+wp.y*.27);
        float wave=sin(q.x*3.3+q.y*2.2+noise2(q*1.8)*4.+noise2(q*6.)*.52);
@@ -211,10 +290,9 @@ void fragment(){
        rough=.35;
        spec_amt=.52;
     }
-    if(wn.y<-.95 && c.r>.92 && c.g>.91 && c.b<.93)glow+=.48;
+    if(wn.y<-.95 && c.r>.92 && c.g>.91 && c.b<.93)glow+=.48+.30*sunset;
     if(wp.x>110.5 && wp.y>7.8 && abs(wp.z+41.)<16.1)glow+=.28;
  }
- // Subtle warm sun and cool indirect light; soften bright paving and trim.
  c*=m*.91;
  c/=vec3(1.)+.085*max(c-vec3(.48),vec3(0.));
  if(wn.y>.95 && wp.y<.15 && high_detail>.5){
@@ -234,10 +312,8 @@ void light(){
  float ndl=dot(NORMAL,LIGHT);
  float shade_amt=smoothstep(-.15,.65,ndl);
  float f=max(ndl,0.);
- // 严格保持原版整体亮度不洗白，同时强化向阳暖/背阴清透的建筑立体层次
  vec3 lit_tint=mix(vec3(.92,.95,1.03),vec3(1.03,1.01,.98),shade_amt);
  DIFFUSE_LIGHT+=LIGHT_COLOR*lit_tint*ATTENUATION*(.24*shade_amt+.76*f)/PI;
- // 仅对玻璃、湖面、光滑地砖赋予清晰柔和的太阳反射高光
  if(SPECULAR_AMOUNT>.22){
     vec3 H=normalize(LIGHT+VIEW);
     float ndh=max(dot(NORMAL,H),0.);

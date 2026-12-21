@@ -27,6 +27,7 @@ var wash_stall=-1
 const WASH_DURATION=2.6
 var toilet_poop:Node3D
 var real_trees:Node3D
+var lake_water:Node3D
 var air_peak_y=0.0
 var was_on_floor=true
 var fall_lie_t=0.0
@@ -77,6 +78,16 @@ var shi_kick_t=0.0
 var shi_kick_dir=Vector3.FORWARD
 var shi_kicker:Node3D
 var chat=preload("res://campus_chat.gd").new()
+var npc_ai=preload("res://npc_ai.gd").new()
+var char_cache:={}
+var door_grid={} # Vector2i -> Array of [kind, door] (0=office, 1=dorm, 2=timber)
+var active_doors={} # door_id -> [kind, door]
+var _door_seen_mark={}
+var _door_tick_id=0
+var _npc_frame_clock=0
+var _npc_custom_tag={} # npc_id -> bool 标记是否临时覆盖了头顶名字标签
+var enhanced_visuals=true # F2 可随时一键对比原版光影 / 焕新电影光影
+var ai_debug=false # F3 可随时开关头顶实时 AI 状态透视
 var npc_hits={}
 var npc_recoil={}
 var npc_flee={}
@@ -89,39 +100,62 @@ var cam_shake=0.0
 var target_npc_id=-1
 var target_npc_ttl=0.0
 var hit_fx_list=[]
+var hit_fx_pool=[]
+var hit_fx_ring_mesh:TorusMesh=null
+var hit_fx_spark_mesh:BoxMesh=null
+var hit_fx_mat_normal:StandardMaterial3D=null
+var hit_fx_mat_heavy:StandardMaterial3D=null
 var home_panel=0 # 0=主页, 1=更新公告栏, 2=打赏收款码
 
-func spawn_hit_fx(pos:Vector3,is_heavy:bool=false):
+func _ensure_hit_fx_assets():
+	if hit_fx_ring_mesh!=null:return
+	hit_fx_ring_mesh=TorusMesh.new()
+	hit_fx_ring_mesh.inner_radius=0.08
+	hit_fx_ring_mesh.outer_radius=0.14
+	hit_fx_ring_mesh.rings=14
+	hit_fx_ring_mesh.ring_segments=6
+	hit_fx_spark_mesh=BoxMesh.new()
+	hit_fx_spark_mesh.size=Vector3(0.032,0.22,0.032)
+	for heavy in [false,true]:
+		var m=StandardMaterial3D.new()
+		m.albedo_color=Color("fff4b8")
+		m.emission_enabled=true
+		m.emission=Color("ffba3b" if heavy else "ffe169")
+		m.emission_energy_multiplier=1.8
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		if heavy:hit_fx_mat_heavy=m
+		else:hit_fx_mat_normal=m
+
+func _create_hit_fx_node()->Node3D:
+	_ensure_hit_fx_assets()
 	var root=Node3D.new()
-	root.position=pos
-	add_child(root)
-	var m_core=StandardMaterial3D.new()
-	m_core.albedo_color=Color("fff4b8")
-	m_core.emission_enabled=true
-	m_core.emission=Color("ffba3b" if is_heavy else "ffe169")
-	m_core.emission_energy_multiplier=1.8
-	m_core.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	# 冲击波圆环
 	var ring=MeshInstance3D.new()
-	var tm=TorusMesh.new()
-	tm.inner_radius=0.08
-	tm.outer_radius=0.14
-	tm.rings=14
-	tm.ring_segments=6
-	ring.mesh=tm
-	ring.material_override=m_core
+	ring.mesh=hit_fx_ring_mesh
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.rotation.x=PI*0.5
 	root.add_child(ring)
-	# 6 道漫画风放射打击火花射线
-	var bm=BoxMesh.new()
-	bm.size=Vector3(0.032,0.28 if is_heavy else 0.20,0.032)
 	for i in range(6):
 		var sp=MeshInstance3D.new()
-		sp.mesh=bm
-		sp.material_override=m_core
+		sp.mesh=hit_fx_spark_mesh
+		sp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a=float(i)*TAU/6.0+randf_range(-0.2,0.2)
 		sp.rotation=Vector3(randf_range(-0.4,0.4),a,PI*0.35)
 		root.add_child(sp)
+	add_child(root)
+	return root
+
+func spawn_hit_fx(pos:Vector3,is_heavy:bool=false):
+	var root:Node3D=hit_fx_pool.pop_back() if not hit_fx_pool.is_empty() else _create_hit_fx_node()
+	var mat=hit_fx_mat_heavy if is_heavy else hit_fx_mat_normal
+	for ci in range(root.get_child_count()):
+		var mi=root.get_child(ci) as MeshInstance3D
+		if mi:
+			mi.material_override=mat
+			if ci>0:mi.scale=Vector3(1.0,1.28 if is_heavy else 0.92,1.0)
+	root.position=pos
+	root.scale=Vector3.ONE*0.55
+	root.rotation.y=randf_range(0.0,TAU)
+	root.visible=true
 	hit_fx_list.append({"node":root,"t":0.28,"dur":0.28})
 
 func update_hit_fx(dt:float):
@@ -130,7 +164,8 @@ func update_hit_fx(dt:float):
 		fx["t"]=float(fx["t"])-dt
 		var node:Node3D=fx["node"]
 		if float(fx["t"])<=0.0:
-			node.queue_free()
+			node.visible=false
+			hit_fx_pool.append(node)
 			hit_fx_list.remove_at(i)
 		else:
 			var p=1.0-float(fx["t"])/float(fx["dur"])
@@ -288,15 +323,16 @@ func do_punch(hand_side:int=0):
 		target_npc_ttl=4.5
 		cam_shake=maxf(cam_shake,0.11)
 		spawn_hit_fx(hit_actor.position+Vector3(0,1.22,0),cur_hp<=5.0)
-		if cur_hp<=5.0:
-			# 血量见底：触发流泪特效并哭着被打跑，逃跑后恢复满血
+		var react:String=npc_ai.decide_combat_reaction(hid,Player.TEACHERS.has(hid),cur_hp,hit_actor.position.distance_to(body.position))
+		if react=="flee":
+			# 血量见底或胆小同学受重击：触发流泪特效并哭着被打跑，逃跑后恢复满血
 			npc_hp[hid]=100.0
 			npc_flee[hid]={"t":6.5,"dir":away,"path":[hit_actor.position]}
 			npc_recoil.erase(hid)
 			npc_counter.erase(hid)
 			chat.on_cry(hid,Player.NAMES[hid])
-		elif cur_hp<=66.0 and randf()<0.75:
-			# 被打后会反手还击一拳！
+		elif react=="counter":
+			# 性格勇敢/中高血量反手还击一拳！
 			npc_counter[hid]={"t":0.52,"hit_done":false}
 			npc_recoil.erase(hid)
 			chat.on_counter(hid,Player.NAMES[hid])
@@ -304,20 +340,8 @@ func do_punch(hand_side:int=0):
 			# 受击后退并抬手格挡反制
 			npc_recoil[hid]={"t":0.48,"dir":away}
 			chat.on_hit(hid,Player.NAMES[hid])
-	# 只有真正打中 NPC 且被附近老师（或石主任）看到时，才触发石主任过来踹你
-	var seen=false
-	if school:
-		for id in school.staff:
-			var st=school.staff[id]
-			if not st.at_desk and st.position.distance_to(body.position)<18.0:
-				seen=true
-				break
-	if not seen:
-		for p in students:
-			var actor=p[0]
-			if actor.visible and actor.index in Player.TEACHERS and actor.position.distance_to(body.position)<18.0:
-				seen=true
-				break
+	# 分层防穿墙感知目击：仅当老师在真实视野/近距无墙遮挡下看到打架时触发石主任飞踹；同时触发周围同学围观/惊呼反应
+	var seen:bool=npc_ai.notify_fight_event(get_world_3d().direct_space_state,body.position,hid,students,Player.TEACHERS,school.staff if school else {},fun_mode)
 	if seen:
 		if school:
 			school.director.catch_fight(self)
@@ -930,10 +954,10 @@ var elapsed=0.0
 # Label, landing position, view yaw, stamp position, subtitle
 var sites=[
  ["南大门",0,125,0,0,120,"双地球与校名石"],
- ["办公楼",0,96,0,0,77,"旗帜下的拱窗"],
+ ["求真楼",0,96,0,0,77,"旗帜下的拱窗"],
  ["揽月楼",0,43,0,0,34,"从底层穿过教学楼"],
  ["腾飞楼",0,15,0,0,6,"教学楼前的白色楼牌"],
- ["湖心亭",42,-21,0,42,-43,"走过小桥去看荷花"],
+ ["湖心亭",42,-21,0,42,-41,"走过小桥去看荷花"],
  ["笃行楼",30,66.525,-90,78,66.525,"穿过车闸直行进入内院"],
  ["高一教室",96.88,86.85,0,98,75.525,"新开始，新征程"],
  ["西餐厅",-83,-13,0,-83,-37,"沿中间过道去取餐"],
@@ -942,12 +966,12 @@ var sites=[
  ["东餐厅",92,-15,0,92,-20,"玻璃雨棚下"],
  ["博闻楼",0,-17,0,0,-25,"博闻楼正门前"],
  ["宿舍区",82,-87,0,60,-95.5,"北门道路两侧的男女生小院"],
- ["求真楼",-36,69.5,90,-81,90.5,"走过广场西边的铁栅栏门"]
+ ["致远楼",-36,69.5,90,-81,90.5,"走过广场西边的铁栅栏门"]
 ]
 # Additional views are independent of the numbered stamp collection.
 var lookouts=[
- ["办公楼北侧",3.6,41.32,177,.071],
- ["办公楼东棚",16.3,47.73,-153,-.117],
+ ["求真楼北侧",3.6,41.32,177,.071],
+ ["求真楼东棚",16.3,47.73,-153,-.117],
  ["澡堂公厕",81,4,-90,-.031],
  ["男生小院",60,-95.5,90,-.071],
  ["操场小门",-105,-19,90,-.065],
@@ -1052,7 +1076,26 @@ func update_input(e):
 	sync_mouse_mode(true)
 	hud.queue_redraw()
 
+func _init_char_cache():
+	if not char_cache.is_empty():return
+	var sph:=SphereMesh.new()
+	sph.radial_segments=12
+	sph.rings=7
+	char_cache={
+		"sphere":sph,
+		"box":BoxMesh.new(),
+		"materials":{},
+		"plaids":{},
+	}
+
+func _exit_tree():
+	if npc_ai:
+		npc_ai.agents.clear()
+	char_cache.clear()
+
 func _ready():
+	_init_char_cache()
+	avatar.shared_cache=char_cache
 	escape_capsule.radius=.29
 	escape_capsule.height=1.56
 	get_window().title="放学以后 · 新郑实验高中    "+VERSION
@@ -1112,7 +1155,7 @@ func _ready():
 	body.add_child(avatar)
 	add_child(camera)
 	camera.current=true
-	camera.near=.30
+	camera.near=.38
 	camera.far=450
 	camera.fov=62
 	get_viewport().msaa_3d=Viewport.MSAA_2X if handheld else Viewport.MSAA_4X
@@ -1152,6 +1195,11 @@ func _ready():
 	real_trees=preload("res://realistic_trees.gd").new()
 	add_child(real_trees)
 	real_trees.setup(trees,handheld)
+	real_trees.set_sunset(evening)
+	lake_water=preload("res://lake_water.gd").new()
+	add_child(lake_water)
+	lake_water.setup(handheld,get_world_3d(),env)
+	lake_water.set_lighting(evening,sun.basis.z.normalized())
 	for i in range(sites.size()):
 		var q=sites[i]
 		var p=Node3D.new()
@@ -1303,11 +1351,18 @@ func access_notice(group):
 	toast="仅限女生进入" if group==GIRLS else "仅限男生进入"
 	timer=1.25
 
+const PAVE_TEX=preload("res://assets/ground/pavement_03.webp")
+const ASPHALT_TEX=preload("res://assets/ground/asphalt_02.webp")
+const GRASS_TEX=preload("res://assets/ground/aerial_grass_rock.webp")
+
 func read_campus():
 	var f=FileAccess.open("res://data/world.bin",FileAccess.READ)
 	var data=JSON.parse_string(FileAccess.get_file_as_string("res://data/scene.json"))
 	var mat=land
 	mat.shader=load("res://land.gdshader")
+	mat.set_shader_parameter("pave_tex",PAVE_TEX)
+	mat.set_shader_parameter("asphalt_tex",ASPHALT_TEX)
+	mat.set_shader_parameter("grass_tex",GRASS_TEX)
 	var img=Image.create_from_data(2112,1656,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://data/shade.bin"))
 	img.generate_mipmaps()
 	mat.set_shader_parameter("shade",ImageTexture.create_from_image(img))
@@ -1392,23 +1447,29 @@ func read_campus():
 			door.rotation.y=PI*.5
 			add_child(door)
 			office_doors.append(door)
+	_build_door_grid()
 	add_glazing(data[6])
 	add_win_letters(data[9])
 	var walls=StaticBody3D.new()
 	add_child(walls)
-	var ramp=CollisionShape3D.new()
-	var hull=ConvexPolygonShape3D.new()
-	var points=PackedVector3Array()
-	for i in range(26):
-		var y=.09+.45*sin(i*PI/25)+.35*i/25.0
-		for x in [40.3,43.7]:points.append(Vector3(x,y,-26.5-i*.69))
-	for x in [40.3,43.7]:
-		points.append(Vector3(x,-.2,-25.3))
-		points.append(Vector3(x,-.2,-44))
-		points.append(Vector3(x,.034,-25.5))
-	hull.points=points
-	ramp.shape=hull
-	walls.add_child(ramp)
+	# 湖心亭南北双向对称石桥弧形斜坡碰撞（南岸 z=-29 与北岸 z=-53 均无缝重叠亭基座碰撞，双向丝滑穿亭！）
+	for s_dir in [1.0, -1.0]:
+		var ramp=CollisionShape3D.new()
+		var hull=ConvexPolygonShape3D.new()
+		var points=PackedVector3Array()
+		for i in range(14):
+			var t=float(i)/13.0
+			var y=.08+.38*t+.24*sin(t*PI)
+			var bz=-41.0+s_dir*(12.0-float(i)*.62)
+			for x in [40.3,43.7]:points.append(Vector3(x,y,bz))
+		for x in [40.3,43.7]:
+			points.append(Vector3(x,-.2,-41.0+s_dir*12.7))
+			points.append(Vector3(x,-.2,-41.0+s_dir*2.4))
+			points.append(Vector3(x,.034,-41.0+s_dir*12.55))
+			points.append(Vector3(x,.45,-41.0+s_dir*2.5))
+		hull.points=points
+		ramp.shape=hull
+		walls.add_child(ramp)
 	for v in data[0]:
 		var n=CollisionShape3D.new()
 		n.shape=BoxShape3D.new()
@@ -1447,15 +1508,24 @@ func read_campus():
 		label.font_size=100
 		label.pixel_size=v[4]/100
 		label.text=v[3]
-		label.outline_size=2 if v[7] else 0
-		label.outline_modulate=Color(v[5])
-		label.modulate=Color(v[5])
+		# 提亮建筑招牌文字，浅色字配深描边、深色烤漆红字用同色提亮加粗，微外推 1.2cm 杜绝贴墙闪烁
+		var base_col:=Color(v[5])
+		var bright_col:=base_col.lightened(0.26)
+		label.modulate=bright_col
+		label.shaded=false
+		if base_col.get_luminance()>0.48:
+			label.outline_size=3
+			label.outline_modulate=Color("1c1816")
+		else:
+			label.outline_size=3 if v[7] else 2
+			label.outline_modulate=bright_col.darkened(0.18)
 		label.double_sided=false
 		label.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 		label.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		label.visibility_range_end=132
+		label.visibility_range_end=145
 		add_child(label)
-		label.position=Vector3(v[0],v[1],v[2])
+		var face_dir:=Vector3.BACK.rotated(Vector3.UP,deg_to_rad(float(v[6])))
+		label.position=Vector3(v[0],v[1],v[2])+face_dir*0.012
 		label.rotation_degrees.y=v[6]
 		if v.size()>8 and v[8]=="honour":
 			var portrait=Sprite3D.new()
@@ -1485,14 +1555,22 @@ func daylight():
 	add_child(we)
 	add_child(sun)
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=135
-	sun.shadow_blur=2.15
 	if handheld:
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance=72
+		sun.directional_shadow_blend_splits=false
 		sun.shadow_blur=1.0
-	sun.shadow_bias=.034
-	sun.shadow_normal_bias=1.13
+	else:
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_max_distance=148
+		sun.directional_shadow_split_1=0.08
+		sun.directional_shadow_split_2=0.22
+		sun.directional_shadow_split_3=0.52
+		sun.directional_shadow_blend_splits=true
+		sun.directional_shadow_fade_start=0.82
+		sun.shadow_blur=1.85
+	sun.shadow_bias=.035
+	sun.shadow_normal_bias=1.28
 	sun.light_angular_distance=.55
 	land.set_shader_parameter("high_detail",0.0 if handheld else 1.0)
 	env.background_mode=Environment.BG_SKY
@@ -1519,19 +1597,40 @@ void sky(){
 	env.sky.sky_material=pm
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled=true
-	env.fog_density=.00195
 	env.fog_sky_affect=0.0
 	set_sun()
 const DAY_SKY=preload("res://assets/sky/day_sky.png")
 const SUNSET_SKY=preload("res://assets/sky/sunset_sky.png")
 func set_sun():
+	# 严格保留原版 v0.5.11 清透柔和的校园日照光影、柔和雾效与色彩平衡（不搞过重阴影和高反差）
 	sun.rotation_degrees=Vector3(-22 if evening else -48,55 if evening else -36,0)
 	sun.light_color=Color("ffb773" if evening else "fff1df")
 	sun.light_energy=.474 if evening else .404
 	env.ambient_light_color=Color("b8bbe5" if evening else "d4e6ff")
 	env.ambient_light_energy=.52 if evening else .61
-	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
+	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure=1.0
+	env.adjustment_enabled=false
+	# 仅在黄昏/晚间且 PC 端开启非常轻柔的 Glow，让教学楼/宿舍窗灯温暖发光；白天保持原版清澈通透
+	env.glow_enabled=(not handheld) and evening
+	if env.glow_enabled:
+		env.glow_hdr_threshold=1.02
+		env.glow_intensity=0.28
+		env.glow_strength=0.68
+		env.glow_bloom=0.06
+		env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density=.00195
 	env.fog_light_color=Color("ffd5b4" if evening else "bcdaee")
+	env.fog_sun_scatter=0.0
+	var sun_to_sky=sun.basis.z.normalized()
+	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
+	land.set_shader_parameter("sun_dir",sun_to_sky)
+	if real_trees:
+		real_trees.set_sunset(evening)
+		real_trees.set_enhanced(enhanced_visuals)
+	if lake_water:
+		lake_water.set_lighting(evening,sun_to_sky)
 	var m=env.sky.sky_material
 	m.set_shader_parameter("panorama",SUNSET_SKY if evening else DAY_SKY)
 	m.set_shader_parameter("daylight",not evening)
@@ -1543,8 +1642,8 @@ const ROUTES=[
 	["腾飞楼前",21,13,51,13],
 	["湖心亭东侧",59,-54,59,-18],
 	["运动场",-164,-76,-164,-24],
-	["办公楼东侧",28,99,31,73],
-	["办公楼北侧",6,36,38,36],
+	["求真楼东侧",28,99,31,73],
+	["求真楼北侧",6,36,38,36],
 	["腾飞楼前",-14,12.5,8,12.5],
 	["西餐厅前",-82,-14,-104,-14],
 	["篮球场南侧",-87,-61,-72,-61],
@@ -1561,7 +1660,7 @@ const ROUTES=[
 	["南门广场",-14,97,14,97],
 	["运动场",-162,-74,-162,-26],
 	["腾飞楼前",22,11,49,11],
-	["办公楼北侧",7,34,36,34],
+	["求真楼北侧",7,34,36,34],
 	["揽月楼前",3,38,23,38],
 	["揽月楼前",10,39,34,39],
 	["腾飞楼前",3,9,27,9],
@@ -1650,6 +1749,7 @@ func sync_students():
 		var src=Vector3(r[1],.055,r[2])
 		var dst=Vector3(r[3],.055,r[4])
 		var actor=Player.new()
+		actor.shared_cache=char_cache
 		actor.index=id
 		actor.visible=false
 		add_child(actor)
@@ -1714,6 +1814,7 @@ func change_player(i):
 	if i==avatar.index:return true
 	var old=avatar
 	avatar=Player.new()
+	avatar.shared_cache=char_cache
 	avatar.index=i
 	avatar.rotation=old.rotation
 	avatar.visible=old.visible
@@ -2028,6 +2129,17 @@ func handle_action(e):
 		KEY_F11:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 			return
+		KEY_F2:
+			enhanced_visuals=not enhanced_visuals
+			if real_trees:real_trees.set_enhanced(enhanced_visuals)
+			toast="已开启：飘落樱花瓣与金色光斑" if enhanced_visuals else "已关闭：飘落樱花瓣与金色光斑"
+			timer=2.4
+			return
+		KEY_F3:
+			ai_debug=not ai_debug
+			toast="已开启 NPC AI 实时决策透视（再按 F3 关闭）" if ai_debug else "已关闭 NPC AI 实时决策透视"
+			timer=2.4
+			return
 		KEY_Q:
 			if paused:get_tree().quit()
 			return
@@ -2066,6 +2178,77 @@ func handle_action(e):
 			if body.is_on_floor() and not (school and (school.life.exhausted or school.director.until>school.minute)):body.velocity.y=7.2
 
 
+func _door_cell(pos:Vector3)->Vector2i:
+	return Vector2i(floori(pos.x/8.0),floori(pos.z/8.0))
+
+func _build_door_grid():
+	door_grid.clear()
+	active_doors.clear()
+	for d in office_doors:
+		var k=_door_cell(d.position)
+		if not door_grid.has(k):door_grid[k]=[]
+		door_grid[k].append([0,d])
+	for d in dorm_doors:
+		var k=_door_cell(d.position)
+		if not door_grid.has(k):door_grid[k]=[]
+		door_grid[k].append([1,d])
+	for d in timber_doors:
+		var k=_door_cell(d.position)
+		if not door_grid.has(k):door_grid[k]=[]
+		door_grid[k].append([2,d])
+
+func _step_door_item(item:Array,dt:float,group:int):
+	var kind:int=int(item[0])
+	var door=item[1]
+	var did:int=door.get_instance_id()
+	if _door_seen_mark.get(did,-1)==_door_tick_id:
+		return
+	_door_seen_mark[did]=_door_tick_id
+	if kind==0:
+		door.advance(dt,door_visitor(door))
+	elif kind==1:
+		door.advance(dt,body.position)
+	else:
+		door.advance(dt,door_visitor(door),group)
+		if door.access and door.access!=group:
+			var d=body.position-door.closed_at
+			if absf(d.y)<1.8 and absf(d.x)<.82 and absf(d.z)<door.width*.5:access_notice(door.access)
+	if door.fraction>0.0 or door.hold>0.0:
+		active_doors[did]=item
+	elif active_doors.has(did):
+		active_doors.erase(did)
+
+func _advance_nearby_doors(dt:float,group:int):
+	_door_tick_id+=1
+	# 1. 推进所有当前正处于开合/等待状态的活跃门
+	if not active_doors.is_empty():
+		for item in active_doors.values():
+			_step_door_item(item,dt,group)
+	# 2. 推进玩家周围 3x3 空间网格内的门（将 500+ 扇门遍历砍至 ~5 扇）
+	var pc=_door_cell(body.position)
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			var cell=door_grid.get(Vector2i(pc.x+dx,pc.y+dz))
+			if cell:
+				for item in cell:
+					_step_door_item(item,dt,group)
+	# 3. 高三模式下同时唤醒巡逻老师与任课老师身边的门
+	if school:
+		var course=school.lessons_today
+		if course.instructor>=0:
+			var tc=_door_cell(course.at)
+			var tcell=door_grid.get(tc)
+			if tcell:
+				for item in tcell:
+					_step_door_item(item,dt,group)
+		for st in school.staff.values():
+			if not st.at_desk:
+				var sc=_door_cell(st.position)
+				var scell=door_grid.get(sc)
+				if scell:
+					for item in scell:
+						_step_door_item(item,dt,group)
+
 func pressed(key):return float(Input.is_physical_key_pressed(key))
 func _physics_process(dt):
 	if available!="":return
@@ -2103,18 +2286,10 @@ func _physics_process(dt):
 		return
 	if fun_mode and toilet_poop:toilet_poop.update(dt,body.position,muted)
 	elapsed+=dt
-	land.set_shader_parameter("campus_time",elapsed)
-	if real_trees:real_trees.update(elapsed)
 	front_gate.advance(dt,body.position)
 	east_gate.advance(dt,body.position)
-	for door in office_doors:door.advance(dt,door_visitor(door))
-	for door in dorm_doors:door.advance(dt,body.position)
 	var group=group_for(avatar.index)
-	for door in timber_doors:
-		door.advance(dt,door_visitor(door),group)
-		if door.access and door.access!=group:
-			var d=body.position-door.closed_at
-			if absf(d.y)<1.8 and absf(d.x)<.82 and absf(d.z)<door.width*.5:access_notice(door.access)
+	_advance_nearby_doors(dt,group)
 	if school:
 		school.director.watch(self,dt)
 		school.life.watch(self,dt)
@@ -2175,18 +2350,24 @@ func _physics_process(dt):
 	body.velocity.y=max(-24.,body.velocity.y-21*dt)
 	var before=body.position
 	body.move_and_slide()
-	# NPC 实体碰撞阻挡：不能穿过同学身体，必须从旁边绕过去
+	# NPC 实体碰撞阻挡：不能穿过同学身体，必须从旁边绕过去（平方距离快速过滤）
 	if not testing and not furniture.active:
+		var px:float=body.position.x
+		var py:float=body.position.y
+		var pz:float=body.position.z
 		for p in students:
 			var actor=p[0]
 			if not actor.visible:continue
-			if absf(body.position.y-actor.position.y)>1.6:continue
-			var sep=Vector2(body.position.x-actor.position.x,body.position.z-actor.position.z)
-			var d=sep.length()
-			if d<0.76:
-				var push=sep/d if d>0.001 else Vector2(1.0,0.0)
-				var delta_v=push*(0.76-d)
-				body.move_and_collide(Vector3(delta_v.x,0.0,delta_v.y))
+			if absf(py-actor.position.y)>1.6:continue
+			var sx:float=px-actor.position.x
+			var sz:float=pz-actor.position.z
+			var d2:float=sx*sx+sz*sz
+			if d2<0.5776:
+				var d:float=sqrt(d2)
+				var push_x:float=sx/d if d>0.001 else 1.0
+				var push_z:float=sz/d if d>0.001 else 0.0
+				var pen:float=0.76-d
+				body.move_and_collide(Vector3(push_x*pen,0.0,push_z*pen))
 	# Also protect open dorm wash areas and recently opened doors after a cast change.
 	var restriction=required_group(body.position)
 	if restriction!=0 and restriction!=group:
@@ -2268,8 +2449,6 @@ func _physics_process(dt):
 				start_teacher_rescue()
 		air_peak_y=body.position.y
 		was_on_floor=true
-	var look_fwd=Vector3(-sin(yaw),0.0,-cos(yaw))
-	chat.update(dt,body.position,students,Player.NAMES,Player.TEACHERS,houzi_run,HOUZI_ID,look_fwd,school.title() if school else "",not fun_mode)
 	if houzi_run:
 		if not in_playground():
 			stop_houzi_run(true)
@@ -2340,10 +2519,19 @@ func _process(dt):
 	if home:
 		if not picker.visible:
 			home_time+=dt
+			land.set_shader_parameter("campus_time",home_time)
+			if real_trees:real_trees.update(home_time)
+			if lake_water:lake_water.update(home_time,camera,false)
 			if notice_wait>0.0:notice_wait=maxf(0.0,notice_wait-dt)
 			home_camera()
 			hud.queue_redraw()
 		return
+	if not (map_on or paused):
+		land.set_shader_parameter("campus_time",elapsed)
+		if real_trees:real_trees.update(elapsed)
+		if lake_water:lake_water.update(elapsed,camera,false)
+	elif lake_water:
+		lake_water.update(elapsed,camera,true)
 	if handheld:tune_resolution(dt)
 	# Browsers grant and drop pointer lock on their own; mirror the real state.
 	if IS_WEB and not testing and not handheld:
@@ -2358,6 +2546,11 @@ func _process(dt):
 		return
 	if school and not (map_on or paused) and wash_left<=0:advance_school(dt)
 	if not (map_on or paused):
+		_npc_frame_clock+=1
+		var look_fwd=Vector3(-sin(yaw),0.0,-cos(yaw))
+		chat.update(dt,body.position,students,Player.NAMES,Player.TEACHERS,houzi_run,HOUZI_ID,look_fwd,school.title() if school else "",not fun_mode)
+		if not testing:
+			npc_ai.step_frame(dt,body.position,students,Player.TEACHERS,fun_mode,school!=null,get_world_3d().direct_space_state)
 		timer=max(0.,timer-dt)
 		var best=10000.
 		nearest=-1
@@ -2555,6 +2748,11 @@ func _process(dt):
 					npc_recoil.erase(p[0].index)
 				continue
 			if chat.is_talking_with(p[0].index):
+				if _npc_custom_tag.get(p[0].index,false):
+					p[5].text=Player.NAMES[p[0].index]
+					p[5].font_size=52
+					p[5].modulate=Color("fff9e8")
+					_npc_custom_tag[p[0].index]=false
 				# 对话时 NPC 停下来转头面向玩家说话
 				var look_v=body.position-p[0].position
 				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-look_v.x,-look_v.z),minf(1.0,dt*8.0))
@@ -2564,10 +2762,129 @@ func _process(dt):
 				p[5].visible=not clean
 				continue
 			if not school:
-				var sampled=chat.advance_route(p[0].index,dt,p[4],p[1],p[2],p[3])
-				p[0].position=sampled[0]
-				var d:Vector3=sampled[1]
-				p[0].rotation.y=atan2(-d.x,-d.z)
+				var npc_id:int=p[0].index
+				var bb=npc_ai.get_blackboard(npc_id) if not testing else null
+				var intent:String=bb.intent if bb!=null else "patrol"
+				var npc_speed:float=2.22
+				var want_tag_text:String=""
+				var want_tag_col:Color=Color("fff9e8")
+				if intent=="witness_scared" or intent=="witness_brave":
+					var fdiff:Vector3=bb.intent_target-p[0].position
+					fdiff.y=0.0
+					if intent=="witness_scared":
+						var away_dir:Vector3=(-fdiff).normalized() if fdiff.length_squared()>0.01 else Vector3.FORWARD
+						if fdiff.length()<8.5:
+							p[0].position=escape_step(p[0].position,away_dir,minf(0.35,3.2*dt))
+							npc_speed=3.4
+						else:
+							npc_speed=0.0
+						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdiff.x,-fdiff.z),minf(1.0,dt*10.0))
+						want_tag_col=Color("ffd080")
+					else:
+						npc_speed=0.0
+						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdiff.x,-fdiff.z),minf(1.0,dt*10.0))
+						want_tag_col=Color("9be8ff")
+					want_tag_text=bb.intent_label
+				elif intent=="socialize":
+					# 仅在原地转身与同路近邻校友温和寒暄，绝不偏离安全路径、绝不卡墙卡花坛
+					var sdiff:Vector3=bb.intent_target-p[0].position
+					sdiff.y=0.0
+					if sdiff.length_squared()>0.04:
+						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-sdiff.x,-sdiff.z),minf(1.0,dt*7.0))
+					npc_speed=0.0
+					want_tag_text=bb.intent_label
+					want_tag_col=Color("aef7d0")
+				elif intent=="admire":
+					var base_s=chat.advance_route(npc_id,0.0,p[4],p[1],p[2],p[3],0.0)
+					var base_d:Vector3=base_s[1]
+					var base_yaw:float=atan2(-base_d.x,-base_d.z)
+					var scan_yaw:float=base_yaw+bb.look_offset+sin(elapsed*1.0+float(npc_id))*0.28
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,scan_yaw,minf(1.0,dt*3.8))
+					npc_speed=0.0
+				elif intent=="greet_player":
+					# 玩家从前方自然路过时放慢脚步，保持在安全路径上微微偏头轻招手致意
+					var sampled_g=chat.advance_route(npc_id,dt,p[4],p[1],p[2],p[3],0.45)
+					p[0].position=sampled_g[0]
+					var to_pl:Vector3=body.position-p[0].position
+					to_pl.y=0.0
+					if to_pl.length_squared()>0.04:
+						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-to_pl.x,-to_pl.z),minf(1.0,dt*7.5))
+					npc_speed=0.95
+					want_tag_text=bb.intent_label
+					want_tag_col=Color("ffeaa0")
+				else:
+					var sampled=chat.advance_route(npc_id,dt,p[4],p[1],p[2],p[3],1.0)
+					var base_pos:Vector3=sampled[0]
+					var d:Vector3=sampled[1]
+					# 物理安全避让：仅当玩家近距离挡路时才做物理胶囊防穿墙校验后的微侧移，遇墙立即保持在安全主干道上，彻底杜绝卡建筑
+					var safe_pos:Vector3=base_pos
+					if not testing and absf(base_pos.y-body.position.y)<1.4:
+						var fp:Vector3=base_pos-body.position
+						fp.y=0.0
+						if fp.length_squared()<1.69:
+							var steer_off:Vector3=npc_ai.compute_steering_offset(npc_id,base_pos,d,body.position,dt)
+							var off_len:float=minf(0.45,steer_off.length())
+							if off_len>0.02:
+								var cand:Vector3=escape_step(base_pos,steer_off.normalized(),off_len)
+								if cand.distance_squared_to(base_pos)>0.0004:
+									safe_pos=cand
+					p[0].position=safe_pos
+					var target_yaw:float=atan2(-d.x,-d.z)
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,target_yaw,minf(1.0,dt*9.0))
+				# 临时情绪/寒暄标语 & F3 AI 调试状态透视管理
+				if ai_debug and bb!=null:
+					var state_cn:String={"patrol":"校园漫步","socialize":"校友寒暄","admire":"停步赏景","greet_player":"招手致意","witness_brave":"劝架围观","witness_scared":"惊慌退避"}.get(intent,intent)
+					p[5].text="%s [%s]"%[Player.NAMES[npc_id],state_cn]
+					p[5].font_size=30
+					p[5].modulate=Color("80f5ff")
+					_npc_custom_tag[npc_id]=true
+				elif want_tag_text!="":
+					p[5].text=Player.NAMES[npc_id]+"："+want_tag_text
+					p[5].font_size=28
+					p[5].modulate=want_tag_col
+					_npc_custom_tag[npc_id]=true
+				elif _npc_custom_tag.get(npc_id,false):
+					p[5].text=Player.NAMES[npc_id]
+					p[5].font_size=52
+					p[5].modulate=Color("fff9e8")
+					_npc_custom_tag[npc_id]=false
+				var vis_limit:float=62.0 if handheld else 88.0
+				var dist_player:float=p[0].position.distance_to(body.position)
+				p[0].visible=dist_player<vis_limit
+				if p[0].visible:
+					var shadow_limit:float=22.0 if handheld else 38.0
+					p[0].set_shadow_lod(dist_player<shadow_limit)
+					p[0].rotation.x=0.0
+					# 远距 NPC（>42m）每 2 帧步进一次骨骼动画，降 CPU 且肉眼顺滑
+					if dist_player<42.0 or ((_npc_frame_clock+npc_id)&1)==0:
+						var anim_dt:float=dt if dist_player<42.0 else dt*2.0
+						p[0].animate(anim_dt,npc_speed,false)
+						if intent=="witness_scared":
+							for arm in p[0].limbs:
+								arm[2].rotation.x=1.25
+								arm[3].rotation.x=0.95
+						elif intent=="witness_brave":
+							p[0].limbs[0][2].rotation.x=1.05+0.18*sin(elapsed*6.5)
+							p[0].limbs[0][3].rotation.x=0.58
+						elif intent=="greet_player":
+							# 自然符合人体工学的胸前平抬轻招手（绝不过头反折）
+							var wave:float=sin(elapsed*7.5+float(npc_id))
+							p[0].limbs[1][2].rotation.x=0.98
+							p[0].limbs[1][2].rotation.z=0.22+wave*0.14
+							p[0].limbs[1][3].rotation.x=1.12+wave*0.12
+						elif intent=="socialize":
+							# 自然停步闲聊：微点头 + 单手胸前小幅示意
+							var talk_g:float=sin(elapsed*4.2+float(npc_id)*1.7)
+							p[0].limbs[0][2].rotation.x=0.46+0.12*talk_g
+							p[0].limbs[0][3].rotation.x=0.78
+							p[0].torso.rotation.x=0.035*sin(elapsed*3.2+float(npc_id))
+					var dist=camera.global_position.distance_to(p[0].global_position)
+					var tag=p[5]
+					tag.visible=not clean and dist<32.
+					if tag.visible:
+						tag.pixel_size=clampf(dist*.00059,.002,.013)
+						tag.position.y=2.04+tag.pixel_size*34.
+				continue
 			if school and p[0].index in Player.SUBJECTS:
 				if p[0].index==27 and school.life.visit>0:
 					school.life.mentor(p[0],self,dt)
@@ -2592,11 +2909,11 @@ func _process(dt):
 						p[0].torso.rotation.x=-.29*reach
 						p[0].limbs[0][2].rotation.x=1.42*reach
 						p[0].limbs[0][3].rotation.x=.36*reach
-			p[0].visible=p[0].position.distance_to(body.position)<88
+			var s_vis_limit:float=62.0 if handheld else 88.0
+			var s_dist_player:float=p[0].position.distance_to(body.position)
+			p[0].visible=s_dist_player<s_vis_limit
 			if p[0].visible:
-				if not school:
-					p[0].rotation.x=0.
-					p[0].animate(dt,2.22,false)
+				p[0].set_shadow_lod(s_dist_player<(22.0 if handheld else 38.0))
 				var dist=camera.global_position.distance_to(p[0].global_position)
 				var tag=p[5]
 				tag.visible=not clean and dist<32.

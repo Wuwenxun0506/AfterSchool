@@ -42,9 +42,17 @@ func stroke(p,a,b,r,col):
 	if v.length()<.00001:return
 	var n=part(p,(a+b)*.5,Vector3(r,v.length()+r*.38,r),col)
 	n.quaternion=Quaternion(Vector3.UP,v.normalized())
+	if r < 0.032:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shadow_parts.erase(n)
 
 func fabric():
 	if plaid:return plaid
+	var cache := _get_shared_cache()
+	var plaids: Dictionary = cache["plaids"] if not cache.is_empty() else {}
+	if plaids.has(index):
+		plaid = plaids[index]
+		return plaid
 	var img=Image.create(128,128,false,Image.FORMAT_RGB8)
 	for i in range(128):
 		for j in range(128):
@@ -67,15 +75,20 @@ func fabric():
 	plaid=StandardMaterial3D.new()
 	plaid.albedo_texture=ImageTexture.create_from_image(img)
 	plaid.roughness=.91
+	if not cache.is_empty():
+		plaids[index] = plaid
 	return plaid
 
 # A sequence of horizontal ellipse sections, bottom to top. Optional x/z offsets
 # allow tapered curls, the coat flare and fitted cuffs to share one mesh builder.
 func shape(p,rows,col,checks=0.0,steps=24):
+	_ensure_shared_cache()
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var max_r: float = 0.0
 	for j in range(rows.size()):
 		var r=rows[j]
+		max_r = maxf(max_r, maxf(r[1], r[2]))
 		var dx=r[3] if r.size()>3 else 0.
 		var dz=r[4] if r.size()>4 else 0.
 		for i in range(steps+1):
@@ -96,6 +109,10 @@ func shape(p,rows,col,checks=0.0,steps=24):
 			mat.roughness=.87
 			materials[col]=mat
 		node.material_override=materials[col]
+	if max_r < 0.085:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		_shadow_parts.append(node)
 	p.add_child(node)
 	return node
 

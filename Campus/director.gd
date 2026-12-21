@@ -1,5 +1,7 @@
 extends RefCounted
 
+const NpcAI = preload("res://npc_ai.gd")
+
 var anger=0
 var penalties=0
 var sent_home=false
@@ -20,6 +22,12 @@ var hunting=false
 var truant_sec=0.0
 var truant_anger_t=0.0
 var hunt_warn_t=0.0
+var hunt_last_known=Vector3.ZERO
+var hunt_path=[]
+var hunt_repath_t=0.0
+var hunt_stuck_pos=Vector3.ZERO
+var hunt_stuck_t=0.0
+var hunt_search_t=0.0
 
 func _init():
 	if randf()<.5:drink_at=randi_range(1120,1290)
@@ -116,38 +124,98 @@ func watch(g,dt):
 	if is_truant:
 		truant_sec+=dt
 		if truant_sec>=2.5:
+			var space=g.get_world_3d().direct_space_state
 			if not hunting:
 				hunting=true
 				patrol.at_desk=false
 				patrol.task="全校搜寻逃课学生"
+				hunt_last_known=g.body.position
+				hunt_path=d.group.build_commute_path(patrol.position,hunt_last_known,23)
+				hunt_repath_t=0.0
+				hunt_stuck_pos=patrol.position
+				hunt_stuck_t=0.0
+				hunt_search_t=0.0
 				say("迟到逃课了！全校给我找出来！",3.5)
 			truant_anger_t+=dt
 			if truant_anger_t>=6.0:
 				truant_anger_t=0.0
 				anger=mini(100,anger+6)
 				say("还不回班上课？怒气 +6%",2.6)
-			# 石主任主动朝玩家所在位置一路追寻过来
-			var goal=g.body.position
-			var diff=goal-patrol.position
-			if absf(diff.y)>1.5:
-				# 跨楼层时引导走揽月楼楼梯口
-				var stair_pt=Vector3(28.36,.06,32.0) if patrol.position.y<2.0 else Vector3(31.16,3.66,32.0)
-				if patrol.position.distance_to(stair_pt)<1.5:
-					patrol.position.y=move_toward(patrol.position.y,goal.y,dt*3.2)
-				else:
-					var sd=(stair_pt-patrol.position)
-					sd.y=0.0
-					if sd.length()>0.05:
-						patrol.position+=sd.normalized()*5.2*dt
-						patrol.yaw=atan2(-sd.x,-sd.z)
+			# 分层感知：先查视线与听觉，看见则更新最后目击点；看不见则按最后目击点与主干道搜寻
+			var can_see=NpcAI.has_line_of_sight(space,patrol.position,patrol.yaw,g.body.position,28.0,0.05,6.5)
+			if can_see:
+				hunt_last_known=g.body.position
+				hunt_search_t=0.0
 			else:
+				hunt_search_t+=dt
+				# 搜寻一段时间后通过保安/同学汇报更新大致区域
+				if hunt_search_t>=4.5 and hunt_path.is_empty():
+					hunt_last_known=g.body.position
+					hunt_path=d.group.build_commute_path(patrol.position,hunt_last_known,23)
+					hunt_search_t=0.0
+			hunt_repath_t+=dt
+			if hunt_repath_t>=1.2:
+				hunt_repath_t=0.0
+				if hunt_path.is_empty() or (hunt_path.back() as Vector3).distance_to(hunt_last_known)>2.5:
+					hunt_path=d.group.build_commute_path(patrol.position,hunt_last_known,23)
+			var goal:Vector3=hunt_last_known
+			var diff=g.body.position-patrol.position
+			var moved_ok=false
+			# 同楼层且视野畅通时采用物理胶囊防穿墙步进直追；否则沿楼梯与校园主干道分段移动
+			if can_see and absf(diff.y)<1.2:
 				var flat=Vector3(diff.x,0.0,diff.z)
 				if flat.length()>1.35:
-					patrol.position+=flat.normalized()*5.4*dt
-					patrol.yaw=atan2(-flat.x,-flat.z)
-					patrol.speed=5.4
-			if diff.length()<3.8 and absf(diff.y)<1.0 and d.minute>=cooldown:
-				target=Vector3(diff.x,0.0,diff.z)
+					var base_dir=flat.normalized()
+					var step_len=minf(0.45,5.3*dt)
+					for turn in [0.0,0.55,-0.55,1.15,-1.15]:
+						var try_dir=base_dir.rotated(Vector3.UP,turn)
+						var next_p=g.escape_step(patrol.position,try_dir,step_len)
+						if next_p.distance_squared_to(patrol.position)>0.0001:
+							patrol.position=next_p
+							patrol.yaw=lerp_angle(patrol.yaw,atan2(-try_dir.x,-try_dir.z),minf(1.0,dt*10.0))
+							patrol.speed=5.3
+							moved_ok=true
+							break
+			if not moved_ok:
+				if not hunt_path.is_empty():
+					var wp:Vector3=hunt_path[0]
+					var wdiff=wp-patrol.position
+					var wd=wdiff.length()
+					var wstep=5.0*dt
+					if wd<=maxf(0.45,wstep):
+						patrol.position=wp
+						hunt_path.pop_front()
+					else:
+						# 水平段做防穿墙尝试，跨楼层楼梯段直接沿真实楼梯折线走
+						if absf(wdiff.y)<0.25:
+							var wdir=Vector3(wdiff.x,0.0,wdiff.z).normalized()
+							var stepped=g.escape_step(patrol.position,wdir,minf(0.42,wstep))
+							if stepped.distance_squared_to(patrol.position)>0.00005:
+								patrol.position=stepped
+							else:
+								patrol.position+=wdiff/wd*wstep
+							patrol.yaw=lerp_angle(patrol.yaw,atan2(-wdir.x,-wdir.z),minf(1.0,dt*10.0))
+						else:
+							patrol.position+=wdiff/wd*wstep
+							var hd=Vector3(wdiff.x,0.0,wdiff.z)
+							if hd.length()>0.05:
+								patrol.yaw=lerp_angle(patrol.yaw,atan2(-hd.x,-hd.z),minf(1.0,dt*10.0))
+						patrol.speed=5.0
+				else:
+					# 到达最后目击点附近左右张望搜寻
+					patrol.speed=0.0
+					patrol.yaw+=sin(hunt_search_t*2.4)*dt*1.2
+			# 卡死自脱困保护（game-ai 规则：2 秒进展 < 0.5m 自动重寻路）
+			hunt_stuck_t+=dt
+			if hunt_stuck_t>=2.0:
+				if patrol.position.distance_to(hunt_stuck_pos)<0.5 and patrol.speed>0.5:
+					hunt_last_known=g.body.position
+					hunt_path=d.group.build_commute_path(patrol.position,hunt_last_known,23)
+				hunt_stuck_pos=patrol.position
+				hunt_stuck_t=0.0
+			var final_diff=g.body.position-patrol.position
+			if final_diff.length()<3.4 and absf(final_diff.y)<1.0 and d.minute>=cooldown and NpcAI.has_line_of_sight(space,patrol.position,patrol.yaw,g.body.position,4.2,-0.5,4.2):
+				target=Vector3(final_diff.x,0.0,final_diff.z)
 				d.life.interrupt(d)
 				d.life.mood=maxf(0.,d.life.mood-15.)
 				anger=mini(100,anger+22)
@@ -160,6 +228,9 @@ func watch(g,dt):
 			hunting=false
 			truant_sec=0.0
 			truant_anger_t=0.0
+			hunt_path.clear()
+			hunt_stuck_t=0.0
+			hunt_search_t=0.0
 			say("算你回班快，专心上课！",2.6)
 		else:
 			truant_sec=0.0
