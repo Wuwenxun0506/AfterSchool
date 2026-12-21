@@ -2964,6 +2964,14 @@ func walk_check():
 	print("STAMPS ",visited.size()," ERRORS ",fail)
 	get_tree().quit(1 if fail>0 else 0)
 func check_cast():
+	home=true
+	home_panel=2
+	hud.queue_redraw()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://donation-check.png")
+	home_panel=0
+	home=false
 	await get_tree().physics_frame
 	await get_tree().process_frame
 	started=true

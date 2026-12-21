@@ -88,15 +88,7 @@ const PAUSE_NOTICE_BTN=Rect2(716,74,168,42)
 const NOTICE_OK_BTN=Rect2(552,554,218,48)
 const DONATE_BTN=Rect2(790,554,174,48)
 const DONATE_BACK=Rect2(770,584,120,44)
-var qr_tex:ImageTexture
-
-func load_qr():
-	if qr_tex:return qr_tex
-	var img=Image.new()
-	var buf=FileAccess.get_file_as_bytes("res://assets/ui/donate_qr.png")
-	if not buf.is_empty() and img.load_png_from_buffer(buf)==OK:
-		qr_tex=ImageTexture.create_from_image(img)
-	return qr_tex
+const DONATION_QR=preload("res://assets/ui/donate_qr.png")
 
 func wrap_lines(s:String,max_chars:int=26)->Array:
 	var out=[]
@@ -710,11 +702,9 @@ func draw_notice_modals():
 		label(340,108,"助力校园联机服务器计划",23,GOLD,600)
 		label(340,138,"所有赞助将用于租用联机服务器，期待和大家在线上母校重逢",14,PAPER,600)
 		label(340,162,"自愿随心，点滴心意都是加速联机版上线的动力",13,SOFT,600)
-		var tex=load_qr()
-		if tex:
-			draw_texture_rect(tex,Rect2(500,178,280,384),false)
-		else:
-			label(340,360,"收款码加载失败",18,PAPER,600)
+		# Keep the white border, code and payee at their native resolution.
+		draw_texture_rect_region(DONATION_QR,Rect2(472,181,336,356),Rect2(102,138,336,356))
+		label(340,565,"微信扫码赞助",16,SOFT,600)
 		label(372,612,"有任何创意或建议，欢迎随时联系我们一起共创",14,SOFT)
 		button(DONATE_BACK,"返回公告",true)
 
