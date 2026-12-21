@@ -1413,41 +1413,33 @@ func daylight():
 	land.set_shader_parameter("high_detail",0.0 if handheld else 1.0)
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
-	var s=Shader.new()
-	s.code="""
+	var pm=ShaderMaterial.new()
+	pm.shader=Shader.new()
+	pm.shader.code="""
 shader_type sky;
-uniform vec3 high : source_color = vec3(0.16,0.55,0.86);
-uniform vec3 low : source_color = vec3(0.81,0.93,1.0);
-uniform vec3 puff : source_color = vec3(1.0);
-float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453123);}
-float val(vec2 p){
- vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
- return mix(mix(hsh(i),hsh(i+vec2(1.,0.)),f.x),mix(hsh(i+vec2(0.,1.)),hsh(i+vec2(1.)),f.x),f.y);
-}
+uniform sampler2D panorama : source_color, filter_linear, repeat_disable;
+uniform bool daylight;
 void sky(){
- vec3 d=EYEDIR;
- vec2 p=d.xz/(max(d.y,0.)+.085)*1.55;
- float n=val(p)*.61+val(p*2.4)*.24+val(p*5.)*.1+val(p*11.)*.05;
- float cloud=smoothstep(.538,.572,n)*smoothstep(.015,.17,d.y);
- vec3 plain=mix(low,high,pow(max(d.y,0.),.66));
- vec3 edge=puff*mix(vec3(.80,.87,.95),vec3(1.),smoothstep(.545,.632,n));
- COLOR=mix(plain,edge,cloud*.95);
+	vec2 uv=SKY_COORDS;
+	float edge=min(uv.x,1.0-uv.x);
+	float u=clamp(uv.x,0.003,0.997);
+	vec3 sky_color=texture(panorama,vec2(u,uv.y)).rgb;
+	if(edge<0.025){
+		vec3 other=texture(panorama,vec2(1.0-u,uv.y)).rgb;
+		sky_color=mix(sky_color,other,0.5*(1.0-smoothstep(0.0,0.025,edge)));
+	}
+	if(daylight)sky_color=mix(sky_color,vec3(0.15,0.52,0.96),0.28*(1.0-sky_color.r));
+	COLOR=sky_color;
 }
 """
-	var pm=PanoramaSkyMaterial.new()
-	pm.energy_multiplier=0.92
 	env.sky.sky_material=pm
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled=true
 	env.fog_density=.00225
 	env.fog_sky_affect=0.0
 	set_sun()
-func load_sky_tex(path:String)->ImageTexture:
-	var img=Image.new()
-	var buf=FileAccess.get_file_as_bytes(path)
-	if not buf.is_empty() and img.load_png_from_buffer(buf)==OK:
-		return ImageTexture.create_from_image(img)
-	return null
+const DAY_SKY=preload("res://assets/sky/day_sky.png")
+const SUNSET_SKY=preload("res://assets/sky/sunset_sky.png")
 func set_sun():
 	sun.rotation_degrees=Vector3(-22 if evening else -48,55 if evening else -36,0)
 	sun.light_color=Color("ffb873" if evening else "fff0d8")
@@ -1457,8 +1449,8 @@ func set_sun():
 	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
 	env.fog_light_color=Color("ffd6ae" if evening else "c4def3")
 	var m=env.sky.sky_material
-	m.panorama=load_sky_tex("res://assets/sky/sunset_sky.png" if evening else "res://assets/sky/day_sky.png")
-	m.energy_multiplier=1.0
+	m.set_shader_parameter("panorama",SUNSET_SKY if evening else DAY_SKY)
+	m.set_shader_parameter("daylight",not evening)
 # Indexed by the saved player ID, independently of display order.
 # Each person has a fixed route, so filtering never moves anyone else.
 const ROUTES=[
@@ -2964,6 +2956,14 @@ func walk_check():
 	print("STAMPS ",visited.size()," ERRORS ",fail)
 	get_tree().quit(1 if fail>0 else 0)
 func check_cast():
+	for dusk in [true,false]:
+		evening=dusk
+		set_sun()
+		camera.position=Vector3(0,5,100)
+		camera.rotation=Vector3(.42,0,0)
+		for frame in 3:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://sunset-check.png" if dusk else "user://sky-check.png")
 	home=true
 	home_panel=2
 	hud.queue_redraw()
