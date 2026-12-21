@@ -181,6 +181,67 @@ func toggle_crouch():
 	crouching=not crouching
 	if crouching:clear_sprint()
 
+var escape_capsule=CapsuleShape3D.new()
+
+func clear_between(a:Vector3,b:Vector3)->bool:
+	if absf(a.y-b.y)>1.25:return false
+	var eye=Vector3.UP*1.05
+	var ray=PhysicsRayQueryParameters3D.create(a+eye,b+eye,1|4)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+# Sweep a full body through short steps. Also check support so fleeing
+# actors cannot cross the open side of a landing or float over stairs.
+func escape_step(pos:Vector3,dir:Vector3,length:float)->Vector3:
+	var space=get_world_3d().direct_space_state
+	var q=PhysicsShapeQueryParameters3D.new()
+	q.shape=escape_capsule
+	q.collision_mask=1|4
+	var left=length
+	while left>.0001:
+		var distance=minf(.16,left)
+		var goal=pos+dir*distance
+		var floor_ray=PhysicsRayQueryParameters3D.create(goal+Vector3.UP*.32,goal-Vector3.UP*.36,1)
+		var ground=space.intersect_ray(floor_ray)
+		if ground.is_empty() or ground.normal.y<.66:break
+		goal.y=ground.position.y+.015
+		if absf(goal.y-pos.y)>.245:break
+		var center=Vector3.UP*.99
+		q.transform=Transform3D(Basis.IDENTITY,pos+center)
+		q.motion=goal-pos
+		if space.cast_motion(q)[0]<.999:break
+		q.motion=Vector3.ZERO
+		q.transform=Transform3D(Basis.IDENTITY,goal+center)
+		if not space.intersect_shape(q,1).is_empty():break
+		pos=goal
+		left-=distance
+	return pos
+
+func flee_move(actor,fd:Dictionary,dt:float)->float:
+	var step=minf(.8,6.6*dt)
+	var old=actor.position
+	if fd["t"]>3.25:
+		var dir:Vector3=fd["dir"]
+		for turn in [0.,PI/4.,-PI/4.,PI/2.,-PI/2.,PI]:
+			var heading=dir.rotated(Vector3.UP,turn)
+			var dest=escape_step(old,heading,step)
+			if dest.distance_squared_to(old)<.0000001:continue
+			if turn!=0.:fd["path"].append(old)
+			fd["dir"]=heading
+			actor.position=dest
+			break
+	else:
+		# Retrace corners instead of snapping across walls back to the route.
+		var path:Array=fd["path"]
+		if not path.is_empty():
+			var v:Vector3=path.back()-old
+			v.y=0.
+			if v.length()<.03:path.pop_back()
+			else:
+				fd["dir"]=v.normalized()
+				actor.position=escape_step(old,fd["dir"],minf(v.length(),step*1.2))
+				if actor.position.distance_to(old)<.0001:path.clear()
+	return actor.position.distance_to(old)/maxf(dt,.001)
+
 func do_punch(hand_side:int=0):
 	if not fun_mode:return
 	if home or paused or map_on or furniture.active or wash_left>0 or punch_t>0.0:return
@@ -195,7 +256,7 @@ func do_punch(hand_side:int=0):
 		if not actor.visible:continue
 		var diff=actor.position-body.position
 		diff.y=0.0
-		if diff.length()<2.15 and diff.length()>0.1 and fwd.dot(diff.normalized())>0.25:
+		if diff.length()<2.15 and diff.length()>0.1 and fwd.dot(diff.normalized())>0.25 and clear_between(body.position,actor.position):
 			hit_actor=actor
 			break
 	if hit_actor==null:
@@ -230,7 +291,7 @@ func do_punch(hand_side:int=0):
 		if cur_hp<=5.0:
 			# 血量见底：触发流泪特效并哭着被打跑，逃跑后恢复满血
 			npc_hp[hid]=100.0
-			npc_flee[hid]={"t":6.5,"dir":away}
+			npc_flee[hid]={"t":6.5,"dir":away,"path":[hit_actor.position]}
 			npc_recoil.erase(hid)
 			npc_counter.erase(hid)
 			chat.on_cry(hid,Player.NAMES[hid])
@@ -971,6 +1032,8 @@ func update_input(e):
 	hud.queue_redraw()
 
 func _ready():
+	escape_capsule.radius=.29
+	escape_capsule.height=1.56
 	get_window().title="放学以后 · 新郑实验高中    "+VERSION
 	testing=OS.get_cmdline_user_args().has("cast") or OS.get_cmdline_user_args().has("check") or OS.get_cmdline_user_args().has("walk")
 	var hz=DisplayServer.screen_get_refresh_rate()
@@ -2372,11 +2435,11 @@ func _process(dt):
 			if npc_flee.has(p[0].index):
 				var fd:Dictionary=npc_flee[p[0].index]
 				fd["t"]=maxf(0.0,float(fd["t"])-dt)
+				var running_speed=flee_move(p[0],fd,dt)
 				var fdir:Vector3=fd["dir"]
-				p[0].position+=fdir*6.6*dt
 				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdir.x,-fdir.z),minf(1.0,dt*10.0))
 				p[0].rotation.x=0.0
-				p[0].animate(dt,6.8,false)
+				p[0].animate(dt,running_speed,false)
 				# 哭着逃跑时高举双手挥舞 + 流泪泪珠下落动画
 				for arm in p[0].limbs:
 					arm[2].rotation.x=1.95+sin(elapsed*16.0)*arm[4]*0.35
@@ -2431,7 +2494,7 @@ func _process(dt):
 						arm[3].rotation.x=1.10*th
 				if not bool(cd["hit_done"]) and cp>=0.45:
 					cd["hit_done"]=true
-					if look_p.length()<2.5:
+					if look_p.length()<2.5 and clear_between(p[0].position,body.position):
 						var kdir=look_p.normalized() if look_p.length()>0.05 else Vector3.FORWARD
 						damage_player(15.0,kdir)
 						spawn_hit_fx(body.position+Vector3(0,1.15,0),false)
@@ -2446,7 +2509,7 @@ func _process(dt):
 				var rd:Dictionary=npc_recoil[p[0].index]
 				rd["t"]=maxf(0.0,float(rd["t"])-dt)
 				var rdir:Vector3=rd["dir"]
-				p[0].position+=rdir*2.2*dt
+				p[0].position=escape_step(p[0].position,rdir,minf(.6,2.2*dt))
 				var look_back=body.position-p[0].position
 				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-look_back.x,-look_back.z),minf(1.0,dt*12.0))
 				p[0].animate(dt,0.0,false)
