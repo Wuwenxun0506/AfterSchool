@@ -858,10 +858,10 @@ def room_lockers(B,L):
    B(L-.673,b,h,.032,width/16-.014,.394,'a4aaa4')
    B(L-.707,b+(.17 if k%2==0 else -.17),h+.02,.039,.029,.103,'55646c')
 
-def staff_workspace(B,L):
+def staff_workspace(B,L,compact=False):
  # Six desks in two banks, with a wide centre aisle between them.
- for side in (-1,1):
-  a=L/2+side*1.88
+ for side in ((1,) if compact else (-1,1)):
+  a=L-1.54 if compact else L/2+side*1.88
   for row,b in enumerate((2.62,5.13,7.64)):
    B(a,b,.764,2.10,.86,.076,'ac7650',True)
    B(a,b,.805,2.08,.844,.018,'d7ad80')
@@ -883,7 +883,7 @@ def staff_workspace(B,L):
    B(a,b-.914,.243,.084,.084,.486,'767f86')
    for t in (0,1):B(a,b-.914,.072,.58 if t else .09,.09 if t else .58,.067,'495763')
  # Tall archive units at the sides and binders in open shelves.
- for s in (-1,1):
+ for s in ((-1,) if compact else (-1,1)):
   a=.415 if s==-1 else L-.415
   B(a,5.55,1.075,.54,4.85,2.15,'797f82',True)
   for k in range(6):
@@ -913,7 +913,9 @@ def school_class(x,z,j,L,number,kind='教室'):
   hit(x+a,y+h,z-b,w,t,d)
  office=kind=='教师办公室'
  inset=1.58 if kind=='高三八班' else (2.38 if kind=='高三九班' else min(2.02,L*.16))
- doors=[inset,L-inset]
+ grade=kind=='年级办公室'
+ small=kind=='小教室'
+ doors=[1.55] if grade else ([L-1.48] if small else [inset,L-inset])
  if office:
   direction=1 if x>0 else -1
   entry=x if direction>0 else x+L
@@ -966,7 +968,28 @@ def school_class(x,z,j,L,number,kind='教室'):
  bays=max(3,round((L-margin)/3.92))
  windows(mid+margin/2,9.9,L-margin,bays,True,.94,2.51 if banner else 2.89)
  if margin:B(margin/2,9.9,1.68,margin,.2,3.36,plaster,True)
- if office:
+ if grade:
+  # A single opaque inset on the gallery side, with a fixed sill and mullions.
+  a=doors[0]
+  for lo,hi in [(0,a-.62),(a+.62,L)]:
+   B((lo+hi)/2,.1,1.68,hi-lo,.2,3.36,'ffe6d2',True)
+   B((lo+hi)/2,-.013,.103,hi-lo,.032,.206,trim)
+  B(a,.1,2.805,1.24,.2,1.11,'ffe6d2',True)
+  for s in (-1,1):B(a+s*.596,.1,1.123,.058,.27,2.246,'475861',True)
+  B(a,.07,2.254,1.32,.3,.085,'475861')
+  B(a+.6,-.103,2.344,2.56,.106,.096,'536875')
+  B(a,-.047,2.852,2.24,.091,.51,'244958')
+  B(a,-.096,2.623,2.24,.013,.045,'e5bd79')
+  sign(x+a,y+2.86,z+.111,kind,.345,white)
+  u=(2.37+L-.36)/2
+  w=L-2.73
+  B(u,-.033,1.86,w,.068,1.58,frame)
+  B(u,-.074,1.86,w-.14,.023,1.44,'74949f')
+  B(u,-.089,2.404,w-.14,.012,.35,'9bb7be')
+  for i in (-1,1):B(u+i*w/6,-.101,1.644,.052,.044,1.063,metal)
+  B(u,-.103,2.215,w-.08,.047,.058,metal)
+  B(u,-.087,1.043,w+.145,.217,.082,'e3dac6')
+ elif office:
   # Close the end of the gallery across its width. The steel leaf retracts north.
   windows(mid,-2.14,L,2,True,1.02,2.74)
   B(mid,-1.05,3.33,L,2.1,.068,plaster)
@@ -984,18 +1007,19 @@ def school_class(x,z,j,L,number,kind='教室'):
   B(mid,-1.05,3.24,1.68,.18,.085,'fffbd4')
  else:
   gap=.755
-  side=inset-gap
+  side=1.48-gap if small else inset-gap
   for a in (side/2,L-side/2):B(a,.1,1.68,side,.2,3.36,'ffe6d2',True)
-  span=L-2*(doors[0]+gap)
-  windows(mid,.1,span,max(2,round(span/2.78)),False,.99,2.76)
-  B(mid,-.014,.117,span,.038,.234,trim)
+  span=L-2*side-2*gap*len(doors)
+  centre=mid-gap if small else mid
+  windows(centre,.1,span,1 if small else max(2,round(span/2.78)),False,.99,2.76)
+  B(centre,-.014,.117,span,.038,.234,trim)
   for a in doors:
    B(a,.1,2.91,2*gap,.2,.90,'ffe6d2',True)
    for s in (-1,1):B(a+s*(gap-.037),.102,1.235,.079,.302,2.47,trim,True)
    B(a,.09,2.44,1.53,.32,.086,trim)
    B(a,.09,.007,1.42,.235,.014,'998e79')
   # Only the front (left, by the board) door of the two named rooms is marked.
-  if kind!='教室':
+  if kind in ('高三八班','高三九班'):
    B(inset,-.063,2.998,1.88,.124,.548,'25495a')
    sign(x+inset,y+2.998,z+.148,kind,.378,white)
  # Curtain fabric has vertical folds and is drawn into a narrow tie at the sill.
@@ -1025,8 +1049,8 @@ def school_class(x,z,j,L,number,kind='教室'):
     B(a,b+s*.586,3.139,.022,.022,.439,frame)
     B(a+s*.052,b,2.852,.059,1.51,.048,'ffffef')
    B(a,b,2.91,.197,1.59,.077,'9da4a0')
- if office:
-  staff_workspace(B,L)
+ if office or grade:
+  staff_workspace(B,L,grade)
   return
  room_lockers(B,L)
  teacher_station(B,H,L,10)
@@ -1040,11 +1064,36 @@ def school_class(x,z,j,L,number,kind='教室'):
  for k in range(3):B(.35,3.18+k*.21,1.023,.024,.13,.024,white)
  B(.238,8.35,2.762,.19,.38,.41,'d1cebd')
  B(.342,8.35,2.766,.033,.301,.293,frame)
+ senior=kind in ('高三八班','高三九班')
+ if senior:
+  # Front of the two senior rooms. Screen text is driven by the school clock.
+  B(.301,5,1.805,.014,2.37,1.34,'182e4b')
+  for i in range(18):
+   B(.311,5-1.14+i*.134,1.56,.008,.136,.62,'264f78' if i<6 else '265984')
+  for i,c in enumerate(('589bc9','68bda7','d9a349','4e91de','8874cb')):
+   B(.322,5.72-i*.36,1.61,.02,.164,.164,c)
+   B(.335,5.72-i*.36,1.61,.01,.075,.065,white)
+  B(.175,5,2.944,.046,1.01,.638,'bd202b')
+  for h,b,r in [(3.04,4.726,.084),(3.19,4.866,.029),(3.106,4.94,.029),(2.997,4.94,.029),(2.911,4.866,.029)]:
+   pts=[(x+.201,y+h+r*cos(i*pi/5)*(1 if i%2==0 else .4),z-b+r*sin(i*pi/5)*(1 if i%2==0 else .4)) for i in range(10)]
+   for i in range(0,10,2):
+    face([(x+.201,y+h,z-b),pts[i-1],pts[i],pts[i+1]],gold,(1,0,0))
+  for side in (-1,1):
+   B(.32,5+side*3.03,2.745,.2,.291,.35,'f1eee3')
+   B(.43,5+side*3.03,2.745,.025,.23,.26,'34414a')
+   B(.479,5+side*1.55,2.64,.15,1.86,.106,'f8f6ea')
+   B(.18,5+side*3.66,1.82,.056,.85,1.09,'d1b894')
+   B(.22,5+side*3.66,1.82,.03,.765,1.01,'fbefda')
+   B(.24,5+side*3.66,2.18,.02,.71,.155,'ce5646')
+   for k in range(6):B(.24,5+side*3.66,2.02-k*.11,.02,.54,.019,'7b8795')
+  for k in range(4):
+   B(.33,6.7,2.14-k*.12,.012,.61-.06*k,.014,'acbfb3')
  # Three pairs per row. The two cross aisles and both door lanes remain open.
  first=max(3.12,inset+.86)
  last=L-inset-1.22
  rows=min(11,round((last-first)/.98)+1)
- step=(last-first)/(rows-1)
+ if small:first,rows=2.46,1
+ step=(last-first)/max(1,rows-1)
  for group,b in enumerate((2.21,4.64,7.07)):
   for r in range(rows):
    a=first+r*step
@@ -1052,6 +1101,21 @@ def school_class(x,z,j,L,number,kind='教室'):
     v=b+seat*.704
     style=(number+group*3+seat+7*r+j)%11
     style=2 if style==0 else (1 if style<5 else 0)
+    if senior:
+     style=2
+     rng=random.Random(int(1000*(x+a))+group*11+seat)
+     def pile(cx,cz,h,n,w,d):
+      for level in range(n):
+       dx=rng.uniform(-.018,.018)
+       dz=rng.uniform(-.021,.021)
+       B(cx+dx,cz+dz,h+.016,w,d,.032,rng.choice(('f6f3e9','ece4d5','fffeee')))
+       B(cx+dx,cz+dz,h+.035,w+.005,d+.005,.006,rng.choice(('668dbe','d18671','c1bb99','54888b','faf6ee')))
+       h+=.039
+     for t in (-1,1):pile(a,v+t*.143,.57,rng.randint(3,4),.36,.247)
+     if rng.random()<.79:pile(a-.081,v+.192,.805,rng.randint(1,6),.261,.194)
+     B(a+.049,v-.081,.809,.261,.359,.009,'fffdf2')
+     for line in range(5):B(a+.122-line*.037,v-.073,.815,.004,.242,.003,'abb8c3')
+     B(a+.086,v-.298,.812,.161,.014,.014,'244b6a')
     desk_batches[style][(x,z,j)].append([round(x+a,4),round(y,3),round(z-v,4)])
    H(a+.20,b+.352,.405,.91,1.392,.81)
 
@@ -1092,7 +1156,11 @@ def teaching(z,count,floors,name):
     kind='教室'
     if pair:kind='高三八班' if west==a else '高三九班'
     if west==-w/2 or east==w/2:kind='教师办公室'
-    school_class(west,z+5,j,east-west,number,kind)
+    if j==0 and west==axis+half:
+     split=(east+west)/2
+     school_class(west,z+5,j,split-west,number,'年级办公室')
+     school_class(split,z+5,j,east-split,number,'小教室')
+    else:school_class(west,z+5,j,east-west,number,kind)
   # Continuous gallery outside the shafts, with a collision rail and end returns.
   box(0,y-.069,z+6.15,w+.24,.258,2.30,'e4d8c3',True)
   box(0,y+3.456,z+6.15,w+.4,.184,2.3,brick)
@@ -1151,6 +1219,7 @@ def honour_board(x,z):
   pipe((x+a,b,z-.09),(x+u,v,z-.09),.074,'89cafa',None,8)
  box(x,1.421,z,1.23,2.43,.116,'203d9e',True)
  sign(x,1.005,z+.084,'鲁明洋',.314,'fff0ab')
+ signs[-1].append('honour')
  box(x,.765,z+.077,.78,.013,.01,'ffe795')
  sign(x,.534,z+.084,'清华大学',.243,'fff3bb')
 honour_board(50.06,34.47)
@@ -1209,6 +1278,37 @@ def west_steps(x,side):
   box(x+side*2.45,y+3.48,-26.61,.26,.24,9.22,cream)
  for z in (-24.4,-29.6):box(x,6.93,z,2.1,.11,.23,'fffce6')
 
+serving=[]
+def server(x,y,z,east,name,no):
+ # Local Z points out across the serving counter.
+ state=R.getstate()
+ def point(u,h,v):return (x-v,y+h,z+u) if east else (x+u,y+h,z+v)
+ def ball(u,h,v,w,a,d,c):orb(*point(u,h,v),d if east else w,a,w if east else d,c,12,8)
+ def block(u,h,v,w,a,d,c):box(*point(u,h,v),d if east else w,a,w if east else d,c)
+ def line(a,b,r,c):pipe(point(*a),point(*b),r,c,N=9)
+ apron=('247b77','446b97','a34c47')[no%3]
+ skin=('efb089','fbd1a8','e9ae80')[no%3]
+ ball(0,1.29,0,.295,.367,.22,'f8f5eb')
+ block(0,1.26,.204,.385,.284,.048,apron)
+ for side in [-1,1]:
+  line((side*.14,1.355,.205),(side*.105,1.502,.145),.027,apron)
+  line((side*.237,1.414,0),(side*.34,1.224,.13),.095,'fff8ed')
+  line((side*.34,1.224,.13),(side*.28,1.32,.36),.074,'fff8ed')
+  ball(side*.28,1.32,.36,.083,.082,.073,'91ced8')
+ ball(0,1.702,0,.271,.267,.226,skin)
+ ball(0,1.855,-.021,.289,.161,.222,'352e33')
+ for side in (-1,1):
+  ball(side*.099,1.735,.212,.024,.037,.016,'372734')
+  line((side*.06,1.789,.207),(side*.137,1.802,.181),.009,'493635')
+  line((side*.16,1.649,.22),(side*.256,1.7,.011),.009,white)
+ ball(0,1.593,.185,.186,.111,.075,'b6e2e1')
+ ball(0,1.939,0,.313,.154,.275,'fffdf7')
+ block(0,1.862,.078,.532,.074,.328,'e5eff1')
+ line((.28,1.465,.315),(.32,1.236,.735),.019,'69757d')
+ ball(.32,1.228,.735,.109,.041,.102,'a2b5b7')
+ if name!='餐具回收':serving.append([*point(0,0,1.96),name,east,no])
+ R.setstate(state)
+
 def west_hall():
  plan.append([-83,-40,37.6,36])
  for side in (-1,1):west_steps(-83+side*16.25,side)
@@ -1254,8 +1354,9 @@ def west_hall():
    x=-98+i*6
    halal=j and i<3
    tone='157258' if halal else 'b84432'
-   box(x,y+1.68,-54,6,3.36,.45,cream,True)
-   panel(x,y+1.68,-53.71,5.48,1.62,'537381')
+   server(x,y,-53.96,False,('清真' if halal else '')+label.replace(' ',''),i)
+   box(x,y+1.68,-54.66,6,3.36,.45,cream,True)
+   panel(x,y+1.68,-54.39,5.48,1.62,'537381')
    panel(x,y+2.87,-53.69,5.94,.78,tone)
    sign(x,y+2.87,-53.59,('清真 · ' if halal else '')+label,.48,white)
    box(x,y+.54,-53.38,6,1.08,.8,'e3d5bc',True)
@@ -1396,8 +1497,9 @@ def east_dining():
       pole(X,y+.436,z+s*.73,.076,.234,'287cad',8)
   for k,label in enumerate(['早餐','手工面','家常菜','米饭','小炒','烩面','蒸饺','汤粥','水果','餐具回收']):
    z=-56.3+k*3.4
-   box(112.8,y+1.68,z,1.9,3.36,3.4,white,True)
-   box(111.8,y+1.62,z,.16,1.3,3.14,frame)
+   server(111.98,y,z,True,label,k)
+   box(113.14,y+1.68,z,1.31,3.36,3.4,white,True)
+   box(112.39,y+1.62,z,.16,1.3,3.14,frame)
    box(111.5,y+.52,z,.89,1,3.36,'96abaa',True)
    box(111.35,y+1.03,z,1.24,.1,3.4,'dde4df')
    box(111.77,y+2.71,z,.21,.76,3.25,wine if j==0 else '266569')
@@ -1572,7 +1674,7 @@ amenities(-85.8,sum(table_rows)/2,east_facing=True)
 def dorm_entry(x,z,s,name):
  # Two leaves opened inward, flanked by fixed glazed panels.
  frame='345164'
- half=2.1 if name.startswith('男') else 3.2
+ half=2.1
  pane=half-1.3
  box(x,3.081,z,2*half,.678,.2,brick,True)
  box(x,2.76,z,2*half,.11,.26,frame)
@@ -1632,7 +1734,7 @@ def bunk_model():
 bunk_model()
 model_key=None
 
-def boys_wc(x,z,y,j,direction):
+def dorm_wc(x,z,y,j,direction,girls):
  # A single recessed wash area. Across the central aisle are two equal, inward-facing entrances.
  def B(u,h,v,w,t,d,c,solid=False):
   box(x+u,y+h,z+direction*v,w,t,d,c,solid)
@@ -1683,134 +1785,137 @@ def boys_wc(x,z,y,j,direction):
   B(0,3.24,v,1.6,.09,.29,'fffde5')
   B(0,.037,v,.42,.02,.42,metal)
   for n in range(6):B(-.15+n*.06,.049,v,.027,.01,.36,'404c50')
- rooms.append([x-3.3,min(z+direction*1.7,z+direction*8.15),x+3.3,max(z+direction*1.7,z+direction*8.15),j,'卫生间',[]])
+ rooms.append([x-3.3,min(z+direction*1.7,z+direction*8.15),x+3.3,max(z+direction*1.7,z+direction*8.15),j,'卫生间',[],2 if girls else 1])
 
 
 
-def boys_block(x,z,facing,name):
- plan.append([x,z,57.4,16.5])
+def dorm_curtains(x,z,y,normal,end_wall=False):
+ # A pair of pleated panels on the room side of the glass.
+ def piece(u,v,h,w,d,t,c):
+  if end_wall:box(x-normal*v,y+h,z+u,d,t,w,c)
+  else:box(x+u,y+h,z-normal*v,w,t,d,c)
+ piece(0,.235,2.846,2.55,.052,.051,'555769')
+ for side in (-1,1):
+  for n in range(10):
+   u=side*(1.13-.096*n)
+   shade=('657d9b','819eb7','acc2ce','91abc0')[n%4]
+   piece(u,.226+.032*cos(n*pi/2),1.924,.102,.064,1.786,shade)
+   piece(u,.226+.032*cos(n*pi/2),1.106,.103,.076,.041,'e6d8bf')
+  piece(side*1.14,.235,2.786,.052,.071,.134,'c4ac84')
+
+def west_lobby(x,z):
+ # Open pair of framed glass doors facing the north-gate road.
+ frame='314957'
+ box(x,3.015,z,.2,.81,3.4,brick,True)
+ for s in [-1,1]:
+  box(x,1.32,z+s*1.48,.22,2.6,.44,frame,True)
+  box(x-.125,1.36,z+s*1.48,.036,2.26,.275,'82adbc')
+  Z=z+s*1.234
+  panes.append([x+.62,1.335,Z,.02,2.41,1.18])
+  hit(x+.62,1.35,Z,1.22,2.6,.1)
+  for a in [0,1.21]:box(x+a,1.35,Z,.077,2.56,.092,frame)
+  for h in [.135,1.03,2.585]:box(x+.61,h,Z,1.29,.096,.107,frame)
+  pole(x+1.06,.87,Z-s*.084,.56,.035,gold)
+  box(x-1.88,1.58,z+s*2.62,.29,3.16,.29,cream,True)
+  box(x-1.88,.29,z+s*2.62,.4,.58,.4,'805449')
+ box(x-1.,3.196,z,2.45,.24,6.1,cream)
+ box(x-2.12,3.68,z,.26,.94,5.42,wine)
+ sign(x-2.27,3.68,z,'女生公寓',.65,cream,-90)
+ pad(x,z,.38,2.46,'b3a699',.066)
+
+def residence(x,z,facing,name,*,girls=False,east=False):
+ # Keep the court-side buildings inside their original boundary. The smaller
+ # east house opens directly into the cross-section of the central corridor.
+ half,axis=(10.7,5.) if east else ((25.5,19.6) if girls else (28.7,22.8))
+ width=2*half
+ plan.append([x,z,width,16.5])
  # The stair occupies the penultimate bay, shifted one room towards the centre.
  for side in (-1,1):
-  switchback_stair(x+side*22.8-1.7,z-facing*1.7,3.4,6.55,north=facing>0,mirror=side<0,enclosed=True,open_end=True)
+  switchback_stair(x+side*axis-1.7,z-facing*1.7,3.4,6.55,north=facing>0,mirror=side<0,enclosed=True,open_end=True)
  for j in range(5):
   y=.06+j*3.6
-  box(x,y-.12,z,57.4,.24,3.4,'e1dbce',True)
+  box(x,y-.12,z,width,.24,3.4,'e1dbce',True)
   for side in (-1,1):
-   box(x+side*28.6,y+1.68,z,.2,3.36,16.5,'bf6b58',True)
-   box(x+side*28.49,y+1.68,z,.025,3.36,16.5,'f4f0e6')
-   box(x+side*28.6,y+3.48,z,.27,.24,16.5,'bf6b58')
-   box(x,y+3.48,z+side*8.15,57.4,.24,.27,'bf6b58')
+   if east and side<0:
+    for t in [-1,1]:
+     glazed_wall(x-half+.1,z+t*4.975,y,False,-1,6.55,1,opening=2.2)
+     dorm_curtains(x-half+.1,z+t*4.975,y,-1,True)
+    if j:glazed_wall(x-half+.1,z,y,False,-1,3.4,1,opening=2.1)
+    else:west_lobby(x-half+.1,z)
+   else:
+    box(x+side*(half-.1),y+1.68,z,.2,3.36,16.5,'bf6b58',True)
+    box(x+side*(half-.21),y+1.68,z,.025,3.36,16.5,'f4f0e6')
+   box(x+side*(half-.1),y+3.48,z,.27,.24,16.5,'bf6b58')
+   box(x,y+3.48,z+side*8.15,width,.24,.27,'bf6b58')
   for direction in (-1,1):
    outer=z+direction*8.15
    door=z+direction*1.7
    mid=z+direction*4.925
-   if direction==facing:box(x,y-.12,z+direction*4.975,57.4,.24,6.55,'e1dbce',True)
+   if direction==facing:box(x,y-.12,z+direction*4.975,width,.24,6.55,'e1dbce',True)
    else:
-    box(x,y-.12,z+direction*4.975,42.2,.24,6.55,'e1dbce',True)
-    for side in (-1,1):box(x+side*26.6,y-.12,z+direction*4.975,4.2,.24,6.55,'e1dbce',True)
+    box(x,y-.12,z+direction*4.975,2*(axis-1.7),.24,6.55,'e1dbce',True)
+    end=half-axis-1.7
+    for side in (-1,1):box(x+side*(half-end/2),y-.12,z+direction*4.975,end,.24,6.55,'e1dbce',True)
    bays=[]
    for side in (-1,1):
     # Give the shared sanitary bay the same 6.6 m span at No. 103 and in the upper lobby.
     edges=[3.3,7.5,12.3,16.5] if j else [2.1,6.1,12.7,16.7]
-    edges+=([20.6,24.65] if j else [20.7,24.7]) if direction==facing else [21.1,24.5]
-    edges.append(28.7)
+    if east:
+     edges=[2.2,6.6,half] if direction==facing else [3.3,6.7,half]
+    elif direction==facing:
+     edges+=([21.1] if girls else ([20.6,24.65] if j else [20.7,24.7]))+[half]
+    else:
+     edges=(edges[:3] if girls else edges)+[axis-1.7,axis+1.7,half]
     for a in edges[:-1]:
      X=x+side*a
      box(X,y+1.68,mid,.16,3.36,6.47,'f4f2e8',True)
      box(X,y+.48,mid,.175,.96,6.45,'ced9d3')
     for k,(left,right) in enumerate(zip(edges,edges[1:])):
-     if k==4 and direction!=facing:continue
+     if direction!=facing and k==len(edges)-3:continue
      a,w=(left+right)/2,right-left
      number=(k+(4 if side>0 else 0))*2+(1 if direction<0 else 2) if k<4 else 17+(k-4)*4+(2 if side>0 else 0)+(1 if direction>0 else 0)
      bays.append((x+side*a,w,number,side))
-   if not j and direction==facing:dorm_entry(x,outer,direction,name)
+   if not east and not j and direction==facing:dorm_entry(x,outer,direction,name)
    else:bays.append((x,edges[0]*2,25 if direction<0 else 26,0))
    for X,w,num,side in bays:
-    if (not j and num==3) or (j and num==25):
+    if (east and num==25) or (not east and num==(25 if j else 3)):
      assert abs(w-6.6)<1e-6
-     boys_wc(X,z,y,j,direction)
+     dorm_wc(X,z,y,j,direction,girls)
      continue
     glazed_wall(X,outer,y,True,direction,w,1,opening=2.2)
+    if girls:dorm_curtains(X,outer,y,direction)
     for a in (-1,1):
      span=w/2-.64
      u=X+a*(.64+span/2)
+     if east and side==-1 and a==-1 and abs(X-w/2-(x-half))<.001:
+      u+=.125
+      span-=.25
      box(u,y+1.68,door,span,3.36,.16,'f6f2e8',True)
      box(u,y+.475,door,span,.95,.18,'adc6c1')
      box(u,y+.076,door,span,.152,.21,'536775')
      box(X+a*.645,y+1.15,door,.086,2.3,.208,'764933')
      for t in (-1,1):hit(X+a*1.38,y+1.08,mid+t*1.16,1.07,2.16,2.04)
-    box(X,y+2.82,door,1.28,1.08,.16,'f6f2e8',True)
+    # Glazed transom above the sliding door. Keep the door number on the jamb.
+    box(X,y+3.17,door,1.28,.38,.16,'f6f2e8',True)
+    panes.append([X,y+2.69,door,1.19,.53,.016])
+    hit(X,y+2.68,door,1.28,.7,.08)
+    for offset in (-.61,0,.61):box(X+offset,y+2.69,door,.052,.61,.15,'6b4433')
+    for height in (2.41,2.96):box(X,y+height,door,1.28,.058,.16,'764933')
     box(X,y+2.29,door,1.38,.091,.21,'74472c')
     box(X,y+2.375,door-direction*.13,2.68,.07,.083,'54433a')
-    box(X,y+2.68,door-direction*.098,.79,.32,.05,'246467')
-    sign(X,y+2.68,door-direction*.132,str(100*(j+1)+num),.214,white,0 if direction<0 else 180)
+    box(X+.99,y+2.68,door-direction*.098,.79,.32,.05,'246467')
+    sign(X+.99,y+2.68,door-direction*.132,str(100*(j+1)+num),.214,white,0 if direction<0 else 180)
     rooms.append([X-w/2,min(door,outer),X+w/2,max(door,outer),j,'八人间',[],direction])
     bunk_groups[(z,j,side,direction)].append([X,y,mid])
-  for k in range(-6,7):box(x+4.35*k,y+3.26,z,.24,.1,1.65,'fffde6')
-  for t in (-1,1):pad(x,z+t*1.27,57.08,.068,'9a8066',y+.008)
-  for k in range(-28,29):pad(x+k,z,.013,3.2,'c6bcaf',y+.005)
- box(x,17.895,z,58.04,.33,17.14,cream,True)
- box(x,18.21,z,57.4,.3,16.5,'927570')
- pad(x,z,56.4,15.5,'88858a',18.37)
- for _ in range(160):pick(glass)
+  for k in range(-int(half/4.35),int(half/4.35)+1):box(x+4.35*k,y+3.26,z,.24,.1,1.65,'fffde6')
+  for t in (-1,1):pad(x,z+t*1.27,width-.32,.068,'9a8066',y+.008)
+  for k in range(-int(half),int(half)+1):pad(x+k,z,.013,3.2,'c6bcaf',y+.005)
+ box(x,17.895,z,width+.64,.33,17.14,cream,True)
+ box(x,18.21,z,width,.3,16.5,'927570')
+ pad(x,z,width-1,15.5,'88858a',18.37)
+ for _ in range(80 if east else 160):pick(glass)
 
-def dorm_block(x,z,w,d,name,facing=1):
- plan.append([x,z,w,d])
- # The back of each stair is flush with the rear facade. Its outer side is the end wall.
- axis=w/2-2.8
- rear=z-facing*d/2
- entry=z+facing*d/2
- front=rear+facing*9
- span=w-11.2
- for side in (-1,1):
-  switchback_stair(x+side*axis-2.8,front,5.6,9,north=facing>0,mirror=facing<0,enclosed=True)
- for j in range(5):
-  y=.06+j*3.6
-  # Brick outside, plaster and a washable dado on the inside.
-  def wall(X,Z,length,nx,nz):
-   for offset,cy,thick,h,c,solid in [(0,1.68,.2,3.36,'b46b60',True),(.106,1.68,.018,3.36,'f4f0e6',False),(.12,.47,.02,.94,'aec6c3',False),(.135,.073,.026,.146,'526572',False)]:
-    box(X-nx*offset,y+cy,Z-nz*offset,thick if nx else length,h,length if nx else thick,c,solid)
-  box(x,y-.12,(front+entry)/2,w,.24,d-9,'dfd9cc',True)
-  box(x,y-.12,rear+facing*4.5,span,.24,9,'e1dbce',True)
-  wall(x,rear+facing*.1,span,0,-facing)
-  if not j:
-   for side in (-1,1):wall(x+side*(w/4+1.6),entry-facing*.1,w/2-3.2,0,facing)
-   dorm_entry(x,entry-facing*.1,facing,name)
-  else:wall(x,entry-facing*.1,w,0,facing)
-  for side in (-1,1):
-   wall(x+side*(w/2-.1),(front+entry)/2,d-9,side,0)
-   box(x,y+3.475,z+side*d/2,w+.23,.245,.26,'b46b60')
-   box(x+side*w/2,y+3.475,z,.26,.245,d,'b46b60')
-   X=x+side*(span/2+2.8)
-   box(X,y+1.68,rear-facing*.034,5.6,3.36,.064,'b46b60')
-   box(x+side*(w/2+.034),y+1.68,rear+facing*4.5,.064,3.36,9,'b46b60')
-   length=(span-3.9)/2
-   X=x+side*(1.95+length/2)
-   box(X,y+1.68,front-facing*.09,length,3.36,.18,'f4f0e6',True)
-   box(X,y+.491,front+facing*.012,length,.982,.026,'a7beba')
-   box(X,y+.085,front+facing*.035,length,.17,.052,'536674')
-   X=x+side*(span/2-.86)
-   box(X,y+1.59,front+facing*.053,1.13,.48,.046,'376872')
-   sign(X,y+1.59,front+facing*.083,str(j+1)+' F',.308,cream,0 if facing>0 else 180)
-  box(x,y+3.062,front-facing*.09,3.9,.596,.18,cream,True)
-  n=max(2,round(span/5))
-  for k in range(n):
-   X=x+span*((k+.5)/n-.5)
-   for t in (2.48,6.38):box(X,y+3.27,rear+facing*t,1.8,.084,.2,'fffae7')
-  for k in range(-int(w/10),int(w/10)+1):
-   X=x+k*4.84
-   box(X,y+3.224,front+facing*2.14,1.93,.116,.24,'fffbe3')
-   for t in (-1,1):box(X+t*.73,y+3.313,front+facing*2.14,.037,.093,.061,navy)
-  for t in (1.04,3.26):pad(x,front+facing*t,w-.38,.083,'997968',y+.006)
-  for k in range(1,int(w)):pad(x-w/2+k,(front+entry)/2,.012,d-9.24,'c4b9ad',y+.003)
-  for k in range(1,int(d-9)):pad(x,front+facing*k,w-.39,.012,'c4b9ad',y+.004)
- box(x,17.895,z,w+.64,.33,d+.64,cream,True)
- box(x,18.21,z,w,.3,d,'927570')
- pad(x,z,w-1,d-1,'88858a',18.37)
- # Preserve the facade colour sequence used by the other campus buildings.
- for _ in range(10*(int(w/3.65)+int(d/5))):pick(glass)
-
-dorm_block(110,-79,21,17,'女生公寓')
+residence(112,-81,1,'女生公寓',girls=True,east=True)
 building(115,-109,15,10,1,'配电房')
 building(118,-60,8,6,1,'茶水房')
 # 06. The north gate sits on the raised end of the road seen from the dorm junction.
@@ -1883,9 +1988,9 @@ north_gate()
 # 07. The two boys' dorms border a single, car-free forecourt.
 def dorms():
  for z in [-110,-81]:
-  dorm_block(-32,z,51,15,'女生公寓')
+  residence(-32,z,1,'女生公寓',girls=True)
   z+=-1.25 if z==-110 else 1.25
-  boys_block(28,z,1 if z==-111.25 else -1,'男生公寓 · 北楼' if z==-111.25 else '男生公寓 · 南楼')
+  residence(28,z,1 if z==-111.25 else -1,'男生公寓 · 北楼' if z==-111.25 else '男生公寓 · 南楼')
   for j in range(5):
    for X in [8.2,14.5,22.9,33.1,41.5,47.8]:
     Z=z+(8.73 if z==-111.25 else -8.73)
@@ -1910,13 +2015,14 @@ def dorms():
    pad(X,z,1.37,.459,'727977',.055)
    for k in range(9):pad(X-.573+.141*k,z,.066,.406,'3a474b',.062)
  pad(76,-81,40,46,'8b9092',.024)
- for z in [-73,-81,-89]:lamp(93,z)
+ for z in [-73,-89]:lamp(93,z)
+ lamp(93,-94.5)
 dorms()
 
 # One enclosed yard, with the only opening on the lane to the north ramp.
-def boys_yard():
- west,east,north,south=-2,58,-122,-69
- mid=-95.5
+def dorm_yard(back,gate,north,south):
+ mid=(north+south)/2
+ inward=1 if back>gate else -1
  brickwork='a95a49';iron='243844';rim='435662'
  def pier(x,z,gate=False):
   w,h=(.81,3.12) if gate else (.48,2.35)
@@ -1925,6 +2031,7 @@ def boys_yard():
   box(x,h,z,w+.18,.13,w+.18,cream)
   box(x,h+.12,z,w,.12,w,'81473b')
   if gate:
+   if inward>0:return
    pole(x,h+.19,z,.12,.21,iron)
    orb(x,h+.48,z,.237,.258,.237,'fff2c1',10,6)
  def wall(x,z,X,Z):
@@ -1939,14 +2046,14 @@ def boys_yard():
   panel(2.222,.09,.43,cream)
   n=ceil(length/5.4)
   for i in range(1,n):pier(x+(X-x)*i/n,z+(Z-z)*i/n)
- wall(west,north,west,south)
+ wall(back,north,back,south)
  for s,z in [(-1,north),(1,south)]:
-  wall(west,z,east,z)
-  pier(west,z);pier(east,z)
-  wall(east,z,east,mid+s*3.4)
-  pier(east,mid+s*3.4,True)
+  wall(back,z,gate,z)
+  pier(back,z);pier(gate,z)
+  wall(gate,z,gate,mid+s*3.4)
+  pier(gate,mid+s*3.4,True)
   # Iron leaves are permanently open inwards, clear of the pedestrian lane.
-  def at(t,y):return (east-.935*t,y,mid+s*(2.94-.355*t))
+  def at(t,y):return (gate+inward*.935*t,y,mid+s*(2.94-.355*t))
   def top(t):return 2.19+.31*sin(t*pi/5.8)
   for i in range(17):
    t=i*.18
@@ -1961,10 +2068,25 @@ def boys_yard():
    t=.18+i*.36
    for a in (-1,1):
     for b in (-1,1):pipe(at(t+.16*a,1.915),at(t,1.915+b*.105),.017,'e0bb74',N=5)
-  for y in [.39,1.85]:box(east,y,mid+s*3,.15,.16,.3,iron)
+  for y in [.39,1.85]:box(gate,y,mid+s*3,.15,.16,.3,iron)
   pipe(at(2.7,.94),at(2.7,1.26),.049,'ddb36b')
 state_before_yard=R.getstate()
-boys_yard()
+dorm_yard(-2,58,-122,-69)
+dorm_yard(124.5,94.5,-93,-69)
+# West-facing entry: brick piers, open iron leaves and a continuous paved walk.
+pad(109.5,-81,29.85,23.8,'d6c5aa',.037)
+pad(96.25,-81,10.35,4.85,'ede0c9',.049)
+for side in (-1,1):
+ pad(96.25,-81+side*2.35,10.35,.114,'95594b',.057)
+ hedge(95.63,-81+side*7.88,.89,6.8)
+ bench(98.6,-81+side*6.3)
+ box(94.5,3.61,-81+side*3.4,.57,.91,.57,'a95a49')
+ box(94.5,3.98,-81+side*3.4,.73,.14,.73,cream)
+ for t in range(4):pad(98.3,-81+side*(3.25+t*.72),1.85,.58,'e7d4b9',.05)
+box(94.5,4.50,-81,.36,.94,7.9,wine)
+box(94.5,5.031,-81,.59,.132,8.24,cream)
+sign(94.29,4.51,-81,'女生小院',.625,'ffe6b0',-90)
+sign(94.71,4.51,-81,'女生小院',.625,'ffe6b0',90)
 R.setstate(state_before_yard)
 
 
@@ -2941,7 +3063,7 @@ with (out/'world.bin').open('wb') as f:
  for v,n,k,i in parts.values():
   f.write(struct.pack('<II',len(v)//12,len(i)//4))
   for stream in (v,n,k,i):f.write(stream)
-(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries],ensure_ascii=False),encoding='utf8')
+(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries,serving],ensure_ascii=False),encoding='utf8')
 print(len(parts),'chunks',sum(len(a[0])//12 for a in parts.values()),'vertices',len(solids),'colliders')
 
 

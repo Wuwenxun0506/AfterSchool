@@ -6,8 +6,14 @@ const WHITE=Color("fffaf0")
 const MINT=Color("8ce2c3")
 const GOLD=Color("ffd36c")
 const PICK=900000
-const TILE=112
-const COLUMNS=7
+const TILE=136
+const COLUMNS=8
+const STUDENT_TAB=Rect2(584,139,264,45)
+const TEACHER_TAB=Rect2(858,139,264,45)
+var students=Player.ORDER.filter(func(i):return i not in Player.TEACHERS)
+var page=[]
+var last_student=Player.ORIGINAL
+var last_teacher=Player.TEACHERS[0]
 const APPLY=Rect2(584,542,360,61)
 const CANCEL=Rect2(960,542,162,61)
 const TURN_L=Rect2(178,314,59,64)
@@ -59,7 +65,10 @@ func model(parent,i):
 	n.rotation.y=PI
 	return n
 
-func open(edit_npcs=false):
+var senior=false
+
+func open(edit_npcs=false,students_only=false):
+	senior=students_only
 	roster_mode=edit_npcs
 	if roster_mode:
 		draft=game.npc_ids.duplicate()
@@ -76,11 +85,22 @@ func open(edit_npcs=false):
 	atlas.render_target_update_mode=SubViewport.UPDATE_ONCE
 	if not roster_mode:
 		stage.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-		select(game.avatar.index)
+		var initial=game.avatar.index
+		if senior:
+			if game.senior_student in students:initial=game.senior_student
+			elif initial not in students:initial=Player.ORIGINAL
+		select(initial)
 	queue_redraw()
 
 func select(i):
+	if senior and i not in students:return
 	choice=posmod(i,Player.NAMES.size())
+	if choice in Player.TEACHERS:
+		page=Player.TEACHERS
+		last_teacher=choice
+	else:
+		page=students
+		last_student=choice
 	angle=-.1
 	target_angle=0
 	if preview and preview.index==choice:return
@@ -90,6 +110,20 @@ func select(i):
 	preview=model(stage,choice)
 
 func finish(use):
+	if senior:
+		if use:
+			if choice in students:
+				hide()
+				stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
+				senior=false
+				game.begin_school(choice)
+				game.sound(1)
+		else:
+			hide()
+			stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			senior=false
+			game.hud.queue_redraw()
+		return
 	hide()
 	stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	if use:use=game.change_player(choice)
@@ -100,12 +134,16 @@ func finish(use):
 		game.sound(1)
 
 func slot(i):
-	var n=Player.ORDER.find(i)
-	return Rect2(584+77*(n%COLUMNS),149+129*floori(n/float(COLUMNS)),74,121)
+	var n=page.find(i)
+	if n<0:return Rect2()
+	if i in Player.TEACHERS:return Rect2(584+182*(n%3),195+171*floori(n/3.),174,164)
+	return Rect2(584+68*(n%COLUMNS),194+114*floori(n/float(COLUMNS)),62,107)
 
 func hit(point):
 	if roster_mode:return roster_hit(point)
-	for i in range(Player.NAMES.size()):
+	if not senior and STUDENT_TAB.has_point(point):return PICK+last_student
+	if not senior and TEACHER_TAB.has_point(point):return PICK+last_teacher
+	for i in page:
 		if slot(i).has_point(point):return PICK+i
 	if APPLY.has_point(point):return KEY_ENTER
 	if CANCEL.has_point(point):return KEY_ESCAPE
@@ -118,13 +156,15 @@ func respond(key):
 		roster_input(key)
 		return
 	if key>=PICK and key<PICK+Player.NAMES.size():select(key-PICK)
-	if key>=KEY_1 and key<=KEY_9:select(Player.ORDER[key-KEY_1])
-	var n=Player.ORDER.find(choice)
+	if key>=KEY_1 and key<=KEY_9 and key-KEY_1<page.size():select(page[key-KEY_1])
+	var n=page.find(choice)
 	match key:
 		KEY_ENTER,KEY_KP_ENTER:finish(true)
 		KEY_ESCAPE,KEY_C,KEY_H:finish(false)
-		KEY_UP:select(Player.ORDER[n-1])
-		KEY_DOWN:select(Player.ORDER[(n+1)%Player.ORDER.size()])
+		KEY_TAB:
+			if not senior:select(last_student if choice in Player.TEACHERS else last_teacher)
+		KEY_UP:select(page[n-1])
+		KEY_DOWN:select(page[(n+1)%page.size()])
 		KEY_LEFT:target_angle-=PI*.5
 		KEY_RIGHT:target_angle+=PI*.5
 
@@ -162,8 +202,8 @@ func _draw():
 	var accent=Color(Player.ACCENTS[choice])
 	rect(Rect2(139,80,405,560),accent.lerp(WHITE,.66),21)
 	draw_circle(Vector2(341,302),157,Color("ffffff58"))
-	text(163,124,"人物预览",20,NAVY)
-	text(414,125,"%02d  /  %02d"%[Player.ORDER.find(choice)+1,Player.NAMES.size()],19,NAVY,105)
+	text(163,124,"老师  /  人物预览" if choice in Player.TEACHERS else "学生  /  人物预览",20,NAVY)
+	text(414,125,"%02d  /  %02d"%[page.find(choice)+1,page.size()],19,NAVY,105)
 	draw_set_transform(Vector2(341,491),0,Vector2(1,.116))
 	draw_circle(Vector2.ZERO,101,Color("16344c32"))
 	draw_set_transform(Vector2.ZERO)
@@ -175,30 +215,45 @@ func _draw():
 		draw_polyline(PackedVector2Array([c+Vector2(-5*side,-10),c+Vector2(5*side,0),c+Vector2(-5*side,10)]),NAVY,3.5,true)
 	text(139,565,Player.NAMES[choice],32,NAVY,405)
 	text(139,605,Player.LOOKS[choice],18,Color("395369"),405)
-	rect(Rect2(584,99,6,33),GOLD,3)
-	text(604,128,"切换角色",32,WHITE)
-	text(928,124,"使用中   "+Player.NAMES[game.avatar.index],18,MINT,194)
-	for i in range(Player.NAMES.size()):
+	rect(Rect2(584,87,6,33),GOLD,3)
+	var teacher=choice in Player.TEACHERS
+	var selected=game.senior_student if senior else game.avatar.index
+	if senior:
+		text(604,116,"重回高三",32,WHITE)
+		text(584,166,"选择一名学生",22,MINT)
+		text(908,165,"共 %d 名学生"%students.size(),18,WHITE,214)
+	else:
+		text(604,116,"切换角色",32,WHITE)
+		text(928,112,"使用中   "+Player.NAMES[game.avatar.index],18,MINT,194)
+		action(STUDENT_TAB,"学生   %d"%students.size(),not teacher)
+		action(TEACHER_TAB,"老师   %d"%Player.TEACHERS.size(),teacher)
+	for i in page:
 		var r=slot(i)
 		var pos=r.position
-		var col=Color(Player.ACCENTS[i])
 		var active=i==choice
-		rect(r,GOLD if active else (WHITE if r.has_point(get_local_mouse_position()) else Color("315067")),16)
-		rect(r.grow(-4),col.lerp(WHITE,.68 if active else .5),13)
-		var badge=pos+Vector2(15,16)
-		var check=pos+Vector2(60,16)
-		var region=Rect2(i*TILE,0,TILE,TILE)
-		draw_texture_rect_region(atlas.get_texture(),Rect2(pos+Vector2(1,12),Vector2(72,72)),region)
-		rect(Rect2(pos+Vector2(4,84),Vector2(66,33)),GOLD if active else Color("254459"),9)
-		text(pos.x,pos.y+108,Player.NAMES[i],18,NAVY if active else WHITE,74)
-		rect(Rect2(badge-Vector2(13,12),Vector2(26,24)),NAVY,7)
-		text(badge.x-13,badge.y+5,str(Player.ORDER.find(i)+1),14,WHITE,26)
-		if game.avatar.index==i:
+		var bg=GOLD if active else (WHITE if r.has_point(get_local_mouse_position()) else Color("315067"))
+		rect(r,bg,15)
+		rect(r.grow(-3),Color(Player.ACCENTS[i]).lerp(WHITE,.68 if active else .5),12)
+		var check=pos+Vector2(r.size.x-15,16)
+		var size=117 if teacher else 60
+		var face=Rect2(pos+Vector2((r.size.x-size)/2,4 if teacher else 11),Vector2(size,size))
+		draw_texture_rect_region(atlas.get_texture(),face,Rect2(i*TILE,0,TILE,TILE))
+		var name_box=Rect2(pos+Vector2(4,121 if teacher else 71),Vector2(r.size.x-8,39 if teacher else 32))
+		rect(name_box,GOLD if active else Color("254459"),10)
+		text(pos.x,name_box.get_center().y+(7 if teacher else 6),(Player.NAMES[i]+"  ·  "+Player.SUBJECTS[i] if i in Player.SUBJECTS else Player.NAMES[i]),19 if teacher else (13 if Player.NAMES[i].length()>3 else 16),NAVY if active else WHITE,r.size.x)
+		rect(Rect2(pos+Vector2(4,4),Vector2(23,20)),NAVY,7)
+		text(pos.x+4,pos.y+19,str(page.find(i)+1),13,WHITE,23)
+		if selected==i:
 			draw_circle(check,12,NAVY)
 			draw_polyline(PackedVector2Array([check+Vector2(-6,0),check+Vector2(-2,4),check+Vector2(6,-4)]),MINT,2.5,true)
-	action(APPLY,"使用 "+Player.NAMES[choice]+"  ·  继续漫游",true)
-	action(CANCEL,"返回")
-	text(584,638,"↑ ↓  选人      ← →  转身      回车  确认      Esc  返回",17,Color("b7d0dd"),538)
+	if senior:
+		action(APPLY,"选择 "+Player.NAMES[choice]+"  ·  前往寝室",true)
+		action(CANCEL,"返回主页")
+		text(584,638,"↑ ↓  选人     ← →  转身     回车  确认     Esc  返回",17,MINT,538)
+	else:
+		action(APPLY,"使用 "+Player.NAMES[choice]+"  ·  继续漫游",true)
+		action(CANCEL,"返回")
+		text(584,638,"Tab  切换身份     ↑ ↓  选人     ← →  转身     回车  确认",17,Color("b7d0dd"),538)
 
 
 var roster_mode=false
@@ -207,11 +262,12 @@ var focus_slot=0
 var keyboard_focus=false
 const ALL_BUTTON=Rect2(851,91,128,50)
 const NONE_BUTTON=Rect2(994,91,128,50)
-const SAVE_BUTTON=Rect2(787,566,335,61)
-const BACK_BUTTON=Rect2(603,566,166,61)
+const SAVE_BUTTON=Rect2(897,566,240,61)
+const BACK_BUTTON=Rect2(779,566,108,61)
 
 func npc_card(n):
-	return Rect2(158+139*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),133,114)
+	if n>=24:return Rect2(136+127*(n-24),542,121,114)
+	return Rect2(136+127*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),121,114)
 
 func roster_hit(point):
 	if ALL_BUTTON.has_point(point):return KEY_A
@@ -280,19 +336,18 @@ func draw_roster():
 		var center=pos+Vector2(31,45)
 		draw_circle(center,26,Color(Player.ACCENTS[id]).lerp(WHITE,.55))
 		draw_texture_rect_region(atlas.get_texture(),Rect2(center-Vector2(27,28),Vector2(54,54)),Rect2(id*TILE,0,TILE,TILE),Color.WHITE if chosen or locked else Color("ffffff93"))
-		text(pos.x+63,pos.y+43,Player.NAMES[id],18,WHITE if chosen or locked else Color("b2c8d4"))
-		var box=pos+Vector2(73,66)
+		text(pos.x+58,pos.y+43,Player.NAMES[id],15 if Player.NAMES[id].length()>3 else 18,WHITE if chosen or locked else Color("b2c8d4"))
+		var box=pos+Vector2(67,66)
 		if locked:
-			text(pos.x+63,pos.y+73,"当前角色",16,GOLD)
+			text(pos.x+58,pos.y+73,"当前角色",16,GOLD)
 		else:
 			rect(Rect2(box-Vector2(11,11),Vector2(22,22)),MINT if chosen else Color("648397"),6)
 			if chosen:
 				draw_polyline(PackedVector2Array([box+Vector2(-6,0),box+Vector2(-2,4),box+Vector2(6,-4)]),NAVY,3,true)
 			else:rect(Rect2(box-Vector2(9,9),Vector2(18,18)),NAVY,5)
-			text(pos.x+90,pos.y+72,"出场" if chosen else "隐藏",16,MINT if chosen else Color("adc2ce"))
-		text(pos.x,pos.y+101,game.ROUTES[id][0] if not locked else "由你操控",16,Color("c5dce6"),133)
-	text(158,590,"方向键选择    空格勾选    回车保存",17,WHITE)
-	text(158,620,"A 全选    X 清空    Esc 取消",16,Color("afcad8"))
+			text(pos.x+83,pos.y+72,"出场" if chosen else "隐藏",16,MINT if chosen else Color("adc2ce"))
+		text(pos.x,pos.y+101,game.ROUTES[id][0] if not locked else "由你操控",16,Color("c5dce6"),121)
+	text(782,651,"方向键选择    空格勾选    回车保存",15,WHITE)
 	action(BACK_BUTTON,"取消")
 	action(SAVE_BUTTON,"保存并继续漫游",true)
 

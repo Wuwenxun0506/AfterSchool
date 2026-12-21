@@ -20,6 +20,21 @@ var office_doors=[]
 var dorm_doors=[]
 var timber_doors=[]
 var privacy_zones=[]
+var restrooms=[]
+var wash_left=0.
+
+func in_restroom():
+	if not body or home or paused or map_on or furniture.active:return false
+	for area in restrooms:
+		if area.has_point(body.position):return true
+	return false
+
+func use_restroom():
+	if not in_restroom() or wash_left>0:return
+	wash_left=2.
+	body.velocity=Vector3.ZERO
+	clear_sprint()
+
 const BOYS=1
 const GIRLS=2
 var yaw=0.0
@@ -35,6 +50,221 @@ var east_gate=Gate.new()
 var paused=false
 var clean=false
 var started=false
+var home=false
+var home_choice=0
+var home_time=0.
+var senior_student=-1
+var school=null
+var counters=[]
+var furniture=preload("res://furniture.gd").new()
+
+func furniture_input(key):
+	if paused or map_on:return false
+	if key in [KEY_E,KEY_F]:furniture.nearby(body.position)
+	if key==KEY_F:
+		furniture.cycle()
+		return true
+	if key==KEY_E and (furniture.active or not furniture.choices.is_empty()):
+		if not furniture.active and school and school.recitation() and furniture.choices[furniture.index][1]=="坐下":
+			toast=school.title()+"期间请站立朗读"
+			timer=1.65
+		else:furniture.use(self)
+		return true
+	return furniture.active and key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE]
+
+func door_visitor(door):
+	if school and door.position.x>=-5 and door.position.x<35 and door.position.z>30 and door.position.z<32 and door.position.y<4:
+		var course=school.lessons_today
+		if course.instructor>=0 and door is StaticBody3D and absf(course.at.x-door.closed_at.x)<1. and absf(course.at.z-door.closed_at.z)<1.84 and absf(course.at.y-door.closed_at.y)<1.:return course.at
+		for staff in school.staff.values():
+			var offset=staff.position-door.position
+			if absf(offset.x)<1. and absf(offset.y)<1. and absf(offset.z)<1.8:return staff.position
+	return body.position
+
+
+func begin_school(id):
+	if id not in picker.students:return
+	senior_student=id
+	school=preload("res://school_day.gd").new(id in Player.GIRLS)
+	school.restore={"id":avatar.index,"at":body.position,"yaw":yaw,"pitch":pitch,"first":first,"evening":evening,"clean":clean,"distance":distance,"rotation":avatar.rotation}
+	home=false
+	first=false
+	clean=false
+	evening=false
+	set_sun()
+	body.position=school.spawn
+	change_player(id)
+	sync_students()
+	school.group.setup(self)
+	school.food.setup(self)
+	wake_up()
+	menu(true)
+	hud.queue_redraw()
+
+func wake_up():
+	body.position=school.spawn
+	body.velocity=Vector3.ZERO
+	yaw=0.
+	pitch=-.04
+	avatar.rotation.y=yaw
+	evening=false
+	set_sun()
+	timer=0.
+	camera_pos()
+
+func leave_school():
+	if school.food.dining:school.food.leave(self)
+	school.food.cleanup()
+	school.group.cleanup(self)
+	school.director.cleanup()
+	var saved=school.restore
+	if school.book:school.book.queue_free()
+	body.position=school.spawn
+	change_player(saved.id)
+	school=null
+	sync_students()
+	body.position=saved.at
+	body.velocity=Vector3.ZERO
+	avatar.rotation=saved.rotation
+	yaw=saved.yaw
+	pitch=saved.pitch
+	first=saved.first
+	clean=saved.clean
+	distance=saved.distance
+	evening=saved.evening
+	timer=0.
+	set_sun()
+
+func lights_out():
+	furniture.stand(self)
+	school.sleeping=true
+	school.reading=false
+	body.position=school.spawn
+	body.velocity=Vector3.ZERO
+	menu(true)
+	hud.queue_redraw()
+
+func school_input(key):
+	if school.picking:
+		if key in [KEY_ESCAPE,KEY_H]:
+			show_home()
+			home_choice=1
+			picker.open(false,true)
+		elif key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_TAB]:school.grade=17-school.grade
+		elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_8,KEY_9]:
+			if key==KEY_8:school.grade=8
+			if key==KEY_9:school.grade=9
+			if school.choose(rooms):
+				school.group.assign_beds(self)
+				menu(false)
+				sound(1)
+		return true
+	if school.sleeping:
+		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_E]:
+			school.next_day()
+			wake_up()
+			school.life.morning(self)
+			menu(false)
+		elif key in [KEY_ESCAPE,KEY_HOME]:show_home()
+		return true
+	if school.timetable:
+		if key in [KEY_ESCAPE,KEY_H,KEY_C,KEY_G,KEY_ENTER,KEY_KP_ENTER]:
+			school.timetable=false
+			menu(false)
+		return true
+	if key in [KEY_C,KEY_G] and not map_on:
+		var door=school.lessons_today.door(body.position)
+		if key==KEY_G and (paused or door==0):return true
+		school.lessons_today.posted=door if key==KEY_G else 0
+		school.timetable=true
+		menu(true)
+		return true
+	if key in [KEY_T,KEY_R,KEY_N,KEY_TAB]:return true
+	if key==KEY_L and not paused and not map_on:
+		if school.minute>=1320 and school.in_bedroom(body.position):lights_out()
+		return true
+	if key==KEY_E:
+		if not paused and not map_on:
+			var id=school.apply_for_leave(body.position)
+			if id==-2:
+				timer=0.
+			elif id>=0:
+				toast="两位老师已签字，获得一次性假条" if school.leave_pass else Player.NAMES[id]+"已签字，请再找"+Player.NAMES[22 if id==23 else 23]
+				timer=3.
+				sound(1)
+		return true
+	if map_on:
+		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_M,KEY_ESCAPE,KEY_H]:menu(false)
+		return true
+	if not paused and key in [KEY_MINUS,KEY_KP_SUBTRACT,KEY_EQUAL,KEY_PLUS,KEY_KP_ADD]:
+		school.speed=clampi(school.speed+(-1 if key in [KEY_MINUS,KEY_KP_SUBTRACT] else 1),0,school.SPEEDS.size()-1)
+		return true
+	return false
+
+func advance_school(dt):
+	var standing=not furniture.active and school.in_class(body.position) and body.is_on_floor() and body.velocity.length()<.08
+	var old_time=school.minute
+	var changed=school.tick(dt,standing)
+	school.food.tick(self,school.minute-old_time)
+	school.life.advance(self,school.minute-old_time)
+	school.studying=not school.life.dozing and school.lesson() and furniture.sitting() and school.in_class(furniture.target)
+	if changed:
+		if not school.exercise() and school.group.joined:
+			school.group.joined=false
+			body.position.y=.09
+			yaw=0.
+			pitch=-.04
+		if school.exercise():furniture.stand(self)
+		if school.recitation() and furniture.sitting():furniture.stand(self)
+		if not school.title().ends_with("节"):sound(1)
+		if school.minute>=1080 and not evening:
+			evening=true
+			set_sun()
+		if school.minute>=1350 and old_time<1350 and school.director.until<=school.minute and not school.in_bedroom(body.position):
+			furniture.stand(self)
+			body.position=school.spawn
+			body.velocity=Vector3.ZERO
+			camera_pos()
+		if school.minute>=1800:lights_out()
+
+var checked_version=false
+
+func show_home():
+	wash_left=0.
+	furniture.stand(self)
+	if school:leave_school()
+	home=true
+	home_choice=0
+	menu(true)
+	avatar.hide()
+	for marker in markers:marker.hide()
+	for route in students:route[0].hide()
+	home_camera()
+	hud.queue_redraw()
+
+func home_camera():
+	camera.position=Vector3(48.+.45*sin(home_time*.16),3.1,-33.)
+	camera.look_at(Vector3(36.,2.5,-42.))
+
+func home_input(key):
+	match key:
+		KEY_UP,KEY_DOWN,KEY_TAB:home_choice=1-home_choice
+		KEY_1,KEY_2:home_choice=key-KEY_1
+		KEY_ENTER,KEY_KP_ENTER:pass
+		KEY_Q:get_tree().quit()
+		_:return
+	if key in [KEY_UP,KEY_DOWN,KEY_TAB,KEY_Q]:return
+	if home_choice==1:
+		picker.open(false,true)
+	else:
+		home=false
+		camera_pos()
+		menu(false)
+		if not checked_version and not OS.has_feature("editor") and not testing:
+			checked_version=true
+			check_update()
+	hud.queue_redraw()
+
 const W_TAP_MS=300
 var last_w_down=-1
 var sprinting=false
@@ -72,7 +302,7 @@ var sites=[
  ["篮球场",-90,-60,0,-85,-80,"篮架下的午后"],
  ["东餐厅",92,-15,0,92,-20,"玻璃雨棚下"],
  ["博闻楼",0,-17,0,0,-25,"博闻楼正门前"],
- ["宿舍区",82,-87,0,60,-95.5,"男生小院与北门"],
+ ["宿舍区",82,-87,0,60,-95.5,"北门道路两侧的男女生小院"],
  ["求真楼",-36,69.5,90,-81,90.5,"走过广场西边的铁栅栏门"]
 ]
 # Additional views are independent of the numbered stamp collection.
@@ -84,7 +314,7 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.4.35"
+const VERSION="0.5.0"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
@@ -115,7 +345,7 @@ func check_update(fallback=false):
 			check_update(true)
 			return
 		if newer=="":return
-		while picker.visible:await get_tree().process_frame
+		while home or school or picker.visible:await get_tree().process_frame
 		available=newer
 		clear_touch()
 		clear_sprint()
@@ -292,7 +522,7 @@ func _ready():
 	if OS.get_cmdline_user_args().has("walk"):walk_check()
 	elif OS.get_cmdline_user_args().has("cast"):check_cast()
 	elif testing:verify()
-	elif not OS.has_feature("editor"):check_update()
+	else:show_home()
 	sync_mouse_mode()
 	print("READY ",get_child_count()," nodes")
 
@@ -450,20 +680,24 @@ func read_campus():
 	layout=data[2]
 	trees=data[4]
 	rooms=data[5]
+	furniture.load_layout(data)
+	counters=data[12]
 	for entry in data[11]:
 		var axis=entry[2]
 		var side=entry[3]
 		var group=BOYS if side>0 else GIRLS
 		wood_at(Vector3(entry[0]-.14*axis,.066,entry[1]),true,-axis*side,1.97,2.59,group)
 		restricted_zone(entry[0],entry[4],entry[0]+axis*24,entry[4]+side*axis*entry[5],0,entry[6],group)
+		if entry[5]>8:restrooms.append(privacy_zones.back()[0])
 	for room in rooms:
 		var base=room[4]*3.6+.06
-		if room[5] in ["教室","高三八班","高三九班"]:
+		if room[5] in ["教室","小教室","高三八班","高三九班"]:
 			for d in room[6]:
 				wood_at(Vector3(d[0],base,room[3]+.134),false,1 if d[0]<(room[0]+room[2])*.5 else -1,1.45,2.36)
 		if room[5] in ["男卫生间","女卫生间","卫生间"]:
-			var group=GIRLS if room[5]=="女卫生间" else BOYS
+			var group=int(room[7]) if room[5]=="卫生间" else (GIRLS if room[5]=="女卫生间" else BOYS)
 			restricted_zone(room[0],room[1],room[2],room[3],base,3.6,group)
+			restrooms.append(privacy_zones.back()[0])
 			if room[5]!="卫生间":
 				wood_at(Vector3(room[0]-.185,base,room[6][0][1]),true,1 if group==BOYS else -1,1.77,2.46,group)
 		if room[5]=="八人间":
@@ -474,6 +708,11 @@ func read_campus():
 			wood.slide=facing
 			add_child(wood)
 			dorm_doors.append(wood)
+		if room[5]=="年级办公室" and int(room[3]) in [31,2]:
+			var panel=preload("res://office_door.gd").new()
+			panel.position=Vector3(room[6][0][0],base,room[3]+.154)
+			add_child(panel)
+			office_doors.append(panel)
 		if room[5]=="教师办公室":
 			var door=preload("res://office_door.gd").new()
 			var approach=room[6][0]
@@ -547,7 +786,7 @@ func read_campus():
 		add_child(label)
 		label.position=Vector3(v[0],v[1],v[2])
 		label.rotation_degrees.y=v[6]
-		if label.text=="鲁明洋":
+		if v.size()>8 and v[8]=="honour":
 			var portrait=Sprite3D.new()
 			portrait.texture=preload("res://honour.png")
 			var size=portrait.texture.get_size()
@@ -646,20 +885,35 @@ const ROUTES=[
 	["揽月楼东侧",14,41,44,41],
 	["腾飞楼前",-6,13,16,13],
 	["揽月楼东侧",39,38,51,38],
-	["揽月楼前",-25,39,-8,39]
+	["揽月楼前",-25,39,-8,39],
+	["湖心亭东侧",61,-51,61,-22],
+	["南门广场",-14,97,14,97],
+	["运动场",-162,-74,-162,-26],
+	["腾飞楼前",22,11,49,11],
+	["办公楼北侧",7,34,36,34],
+	["揽月楼前",3,38,23,38],
+	["揽月楼前",10,39,34,39],
+	["腾飞楼前",3,9,27,9],
+	["揽月楼前",-36,38,-11,38],
+	["教学区",60,15,60,32]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
-const ROSTER_FILE="user://npc_roster_v3.json"
+const V3_ROSTER="user://npc_roster_v3.json"
+const ROSTER_FILE="user://npc_roster_v4.json"
 var npc_ids=[]
 func load_roster():
 	npc_ids=Player.ORDER.duplicate()
 	if testing:return
 	var raw=""
+	var v3=false
 	var legacy=false
 	var previous=false
 	if OS.has_feature("web"):
 		raw=JavaScriptBridge.eval("window.readRoster()",true)
+		if raw=="":
+			raw=JavaScriptBridge.eval("window.readV3Roster()",true)
+			v3=raw!=""
 		if raw=="":
 			previous=true
 			raw=JavaScriptBridge.eval("window.readPreviousRoster()",true)
@@ -668,6 +922,9 @@ func load_roster():
 			raw=JavaScriptBridge.eval("window.readLegacyRoster()",true)
 	elif FileAccess.file_exists(ROSTER_FILE):
 		raw=FileAccess.get_file_as_string(ROSTER_FILE)
+	elif FileAccess.file_exists(V3_ROSTER):
+		v3=true
+		raw=FileAccess.get_file_as_string(V3_ROSTER)
 	elif FileAccess.file_exists(PREVIOUS_ROSTER):
 		previous=true
 		raw=FileAccess.get_file_as_string(PREVIOUS_ROSTER)
@@ -685,6 +942,7 @@ func load_roster():
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
 	if previous and valid.size()==17 and not valid.has(17):return
 	if previous and valid.size()==18 and not valid.has(18):return
+	if v3 and valid.size()==19 and valid.all(func(id):return id<19):return
 	npc_ids=valid
 
 func set_roster(ids):
@@ -705,7 +963,7 @@ func set_roster(ids):
 func sync_students():
 	var active=[]
 	for id in Player.ORDER:
-		if id!=avatar.index and npc_ids.has(id):active.append(id)
+		if id!=avatar.index and (npc_ids.has(id) or school!=null):active.append(id)
 	for route in students.duplicate():
 		var actor=route[0]
 		if actor.index in active:
@@ -774,6 +1032,7 @@ func set_sensitivity(v):
 	save_sensitivity()
 
 func change_player(i):
+	furniture.stand(self)
 	var restriction=required_group(body.position)
 	if restriction!=0 and restriction!=group_for(i):
 		toast="请离开后切换角色"
@@ -791,7 +1050,7 @@ func change_player(i):
 	old.queue_free()
 	body.add_child(avatar)
 	sync_students()
-	if not testing:
+	if not testing and not school:
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("window.writePlayer("+str(i)+")",true)
 		else:
@@ -824,6 +1083,7 @@ func clear_sprint():
 	sprinting=false
 
 func travel(i):
+	furniture.stand(self)
 	clear_sprint()
 	var p=sites[i] if i<sites.size() else lookouts[i-sites.size()]
 	body.position=Vector3(p[1],.085,p[2])
@@ -898,7 +1158,7 @@ func touch_input(e):
 			fingers.erase(e.index)
 			return
 		if paused or map_on or picker.visible:
-			if paused and not map_on and not picker.visible and Overlay.SENS_TOUCH.has_point(e.position):
+			if not home and not (school and (school.picking or school.sleeping or school.timetable)) and paused and not map_on and not picker.visible and Overlay.SENS_TOUCH.has_point(e.position):
 				fingers[e.index]="sens"
 				sens_drag=true
 				set_sensitivity(Overlay.sens_at(e.position.x))
@@ -910,7 +1170,7 @@ func touch_input(e):
 			started=true
 		elif e.position.distance_to(jump_at)<56:
 			started=true
-			if body.is_on_floor():body.velocity.y=7.2
+			if body.is_on_floor() and not (school and (school.life.exhausted or school.director.until>school.minute)):body.velocity.y=7.2
 			return
 		elif hud.button_key(e.position)!=KEY_NONE:
 			tap(e.position)
@@ -947,6 +1207,7 @@ func _notification(what):
 		clear_touch()
 		sync_mouse_mode()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and not testing:
+		if school and not paused and not map_on:menu(true)
 		clear_sprint()
 		started=false
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -970,14 +1231,23 @@ func _input(e):
 		sync_mouse_mode()
 		return
 	if e is InputEventMouseMotion:
+		if home and not picker.visible:
+			var hover=hud.button_key(e.position)
+			if hover in [KEY_1,KEY_2]:home_choice=hover-KEY_1
+			return
 		if mouse_captured():
 			var sens=LOOK_SENS*mouse_sens
+			if furniture.active:
+				furniture.angle=clampf(furniture.angle-e.relative.x*sens,-.35,.35)
+				furniture.look=clampf(furniture.look+e.relative.y*sens,-.24,.24)
+				return
 			yaw-=e.relative.x*sens
 			pitch=clampf(pitch-e.relative.y*sens,-1.05,.79)
 		elif paused and not map_on and sens_drag and (e.button_mask&MOUSE_BUTTON_MASK_LEFT)!=0:
 			set_sensitivity(Overlay.sens_at(e.position.x))
 		return
 	if e is InputEventMouseButton and mouse_captured():
+		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:use_restroom()
 		if e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_UP:distance=clampf(distance-.42,3.2,8.4)
 		elif e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_DOWN:distance=clampf(distance+.42,3.2,8.4)
 		return
@@ -1000,6 +1270,41 @@ func handle_action(e):
 	if picker.visible:
 		picker.respond(key)
 		return
+	if home:
+		home_input(key)
+		return
+	if school and school.life.home_seconds>0:return
+	if paused and not map_on and key==KEY_HOME:
+		show_home()
+		return
+	if wash_left>0 and key not in [KEY_ESCAPE,KEY_H]:return
+	if key==KEY_E and in_restroom():
+		use_restroom()
+		return
+	if school and school.life.input(self,key):return
+	if school and not paused:
+		if school.life.dozing and key in [KEY_E,KEY_F,KEY_SPACE,KEY_J]:return
+		if school.director.until>school.minute and key in [KEY_E,KEY_F,KEY_SPACE,KEY_L]:return
+		if school.life.exhausted and key==KEY_SPACE:return
+	if school and not paused and not map_on:
+		if school.food.dining:
+			if key==KEY_E:school.food.leave(self)
+			if key in [KEY_E,KEY_F,KEY_SPACE]:return
+		elif key==KEY_E and school.title() in school.BREAKS and not furniture.active:
+			var counter=school.food.counter(body.position)
+			if not counter.is_empty():
+				school.food.order(self,counter)
+				return
+	if school and not paused and not map_on and school.exercise():
+		if key==KEY_E:
+			if school.life.fatigue>=80:return
+			furniture.stand(self)
+			school.group.joined=true
+			clear_sprint()
+			return
+		if school.group.joined and key in [KEY_F,KEY_SPACE]:return
+	if furniture_input(key):return
+	if school and school_input(key):return
 	if key in [KEY_C,KEY_N] and not map_on:
 		picker.open(key==KEY_N)
 		return
@@ -1057,7 +1362,7 @@ func handle_action(e):
 		KEY_R:travel(0)
 		KEY_E:stamp()
 		KEY_SPACE:
-			if body.is_on_floor():body.velocity.y=7.2
+			if body.is_on_floor() and not (school and (school.life.exhausted or school.director.until>school.minute)):body.velocity.y=7.2
 
 
 func pressed(key):return float(Input.is_physical_key_pressed(key))
@@ -1065,18 +1370,44 @@ func _physics_process(dt):
 	if available!="":return
 	if map_on or paused:return
 	if testing and not simulate:return
+	if wash_left>0:
+		wash_left=maxf(0.,wash_left-dt)
+		if wash_left<=0:
+			toast="已如厕，洗好了手"
+			timer=2.
+		return
 	elapsed+=dt
 	land.set_shader_parameter("campus_time",elapsed)
 	front_gate.advance(dt,body.position)
 	east_gate.advance(dt,body.position)
-	for door in office_doors:door.advance(dt,body.position)
+	for door in office_doors:door.advance(dt,door_visitor(door))
 	for door in dorm_doors:door.advance(dt,body.position)
 	var group=group_for(avatar.index)
 	for door in timber_doors:
-		door.advance(dt,body.position,group)
+		door.advance(dt,door_visitor(door),group)
 		if door.access and door.access!=group:
 			var d=body.position-door.closed_at
 			if absf(d.y)<1.8 and absf(d.x)<.82 and absf(d.z)<door.width*.5:access_notice(door.access)
+	if school:
+		school.director.watch(self,dt)
+		school.life.watch(self,dt)
+		if school.life.visit<=0:school.food.assist(self,dt)
+		if school.food.dining:
+			school.food.player(self,dt)
+			return
+		if school.group.joined:
+			school.group.follow(self,dt)
+			return
+		if school.sleeping:return
+		if school.director.until>school.minute or ((school.life.choosing or school.life.calming) and not furniture.active):
+			body.velocity=Vector3.ZERO
+			avatar.animate(dt,0.,false)
+			camera_pos()
+			return
+	if furniture.active:
+		furniture.pose(self,dt)
+		return
+	furniture.nearby(body.position)
 	yaw+=dt*2.0*(pressed(KEY_LEFT)-pressed(KEY_RIGHT))
 	pitch=clamp(pitch+dt*1.29*(pressed(KEY_UP)-pressed(KEY_DOWN)),-1.05,.79)
 	var axis=Vector3(pressed(KEY_D)-pressed(KEY_A),0,pressed(KEY_S)-pressed(KEY_W)).normalized()
@@ -1084,6 +1415,13 @@ func _physics_process(dt):
 	if testing:axis=test_axis
 	var v=axis.rotated(Vector3.UP,yaw)
 	var speed=8.55 if testing or stick.length()>.86 or pressed(KEY_SHIFT)>0 or (sprinting and axis.z<0) else 4.48
+	if school and school.life.fatigue>=80:
+		clear_sprint()
+		speed=2.1
+		if school.life.exhausted:
+			speed=0.
+			body.velocity.x=0.
+			body.velocity.z=0.
 	body.velocity.x=move_toward(body.velocity.x,v.x*speed,dt*35)
 	body.velocity.z=move_toward(body.velocity.z,v.z*speed,dt*35)
 	body.velocity.y=max(-24.,body.velocity.y-21*dt)
@@ -1095,10 +1433,34 @@ func _physics_process(dt):
 		body.position=before
 		body.velocity=Vector3.ZERO
 		access_notice(restriction)
-	if body.position.y< -3:travel(0)
+	if school and school.outbound(before,body.position):
+		if school.leave_pass:
+			school.clear_pass()
+			school.life.away=true
+			toast="已交假条，请从南大门出校"
+		else:
+			body.position=before
+			body.velocity.x=0.
+			toast="出二门须到揽月楼年级办公室申请假条"
+		timer=2.4
+	if school and school.life.away:
+		if before.x<37.6 and body.position.x>=37.6 and absf(body.position.z-66.525)<3.:
+			school.life.away=false
+		elif before.z<=114.9 and body.position.z>114.9 and absf(body.position.x)<21:
+			school.life.depart(self)
+			return
+	if body.position.y< -3:
+		if school:
+			body.position=school.spawn
+			body.velocity=Vector3.ZERO
+		else:travel(0)
 	var move=Vector2(body.velocity.x,body.velocity.z).length()
+	if school and (school.food.donor>=0 or school.life.visit>0) and v.length()<.01:
+		var dir=school.food.approach if school.food.donor>=0 else school.life.visit_dir
+		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-dir.x,-dir.z),dt*9)
 	if v.length()>.01:avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
 	avatar.animate(dt,move,not body.is_on_floor())
+	if school:school.pose(avatar)
 	foot+=move*dt
 	if foot>1.65 and body.is_on_floor():
 		foot=0
@@ -1109,6 +1471,7 @@ func camera_pos():
 	var focus=body.position+Vector3(0,1.94,0)
 	var dir=Basis.from_euler(Vector3(pitch,yaw,0)).z
 	var l=distance
+	if school and school.office(body.position):l=1.
 	if body.position.x>69 and body.position.x<115 and body.position.z> -61 and body.position.z< -21:
 		l=minf(l,4.15)
 	if not first and is_inside_tree() and body.position.z<122:
@@ -1143,6 +1506,12 @@ func tune_resolution(dt):
 
 func _process(dt):
 	if available!="":return
+	if home:
+		if not picker.visible:
+			home_time+=dt
+			home_camera()
+			hud.queue_redraw()
+		return
 	if handheld:tune_resolution(dt)
 	# Browsers grant and drop pointer lock on their own; mirror the real state.
 	if IS_WEB and not testing and not handheld:
@@ -1151,6 +1520,11 @@ func _process(dt):
 			if Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 		elif locked or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	if school and school.life.home_seconds>0:
+		school.life.return_home(self,dt)
+		hud.queue_redraw()
+		return
+	if school and not (map_on or paused) and wash_left<=0:advance_school(dt)
 	if not (map_on or paused):
 		timer=max(0.,timer-dt)
 		var best=10000.
@@ -1162,7 +1536,7 @@ func _process(dt):
 				current=i
 				best=d
 			if d<5.7 and body.position.y<2.5:nearest=i
-			p.visible=not clean and not visited.has(i) and d<39 and not (i==0 and body.position.z>121)
+			p.visible=not school and not clean and not visited.has(i) and d<39 and not (i==0 and body.position.z>121)
 			p.position.y=1.28+.12*sin(3*elapsed+i)
 			p.rotation.y=elapsed*1.77
 		for p in students:
@@ -1172,12 +1546,46 @@ func _process(dt):
 			p[0].position=p[1].lerp(p[2],ratio)
 			var d=p[1]-p[2] if back else p[2]-p[1]
 			p[0].rotation.y=atan2(-d.x,-d.z)
-			p[0].visible=p[0].position.distance_to(body.position)>.88 and p[0].position.distance_to(body.position)<88
+			if school and p[0].index in Player.SUBJECTS:
+				if p[0].index==27 and school.life.visit>0:
+					school.life.mentor(p[0],self,dt)
+					p[5].visible=not clean
+					p[5].pixel_size=.0024
+					continue
+				school.lessons_today.display(p[0],dt)
+				p[5].visible=not clean and p[0].position.distance_to(body.position)<11 and absf(body.position.y-3.66)<1.6 and body.position.x>10.5
+				p[5].pixel_size=.0022
+				continue
+			var on_duty=school and p[0].index in school.staff
+			if school and not on_duty:school.group.student(p[0],self,dt)
+			if on_duty:
+				school.staff[p[0].index].display(p[0],dt)
+				if p[0].index==23:
+					school.director.display(p[0])
+					if school.minute>=1350 and school.staff[23].speed==0.:
+						p[0].limbs[0][2].rotation.x=2.3
+						p[0].limbs[0][3].rotation.x=.35
+					if school.life.dozing:
+						var reach=clampf(2.-school.life.wake_timer,0.,1.)
+						p[0].torso.rotation.x=-.29*reach
+						p[0].limbs[0][2].rotation.x=1.42*reach
+						p[0].limbs[0][3].rotation.x=.36*reach
+			p[0].visible=p[0].position.distance_to(body.position)>(.65 if on_duty else .88) and p[0].position.distance_to(body.position)<88
 			if p[0].visible:
-				p[0].animate(dt,2.22,false)
+				if not school:
+					p[0].rotation.x=0.
+					p[0].animate(dt,2.22,false)
 				var dist=camera.global_position.distance_to(p[0].global_position)
 				var tag=p[5]
 				tag.visible=not clean and dist<32.
+				if school and tag.visible:
+					var same_level=absf(body.position.y-p[0].position.y)<2.3
+					if on_duty:
+						tag.visible=same_level and dist<10 and (not school.staff[p[0].index].at_desk or school.office(body.position))
+					else:
+						tag.visible=not school.exercise() and same_level and dist<6.5 and body.position.z<31 and body.position.z>21 and (body.position.x<10.5)==(p[0].position.x<10.5)
+				if school and school.minute>=1350 and p[0].index in school.group.mates:tag.visible=not clean and school.in_bedroom(body.position)
+				if school and p[0].index==school.food.donor:tag.visible=not clean
 				if tag.visible:
 					tag.pixel_size=clampf(dist*.00059,.002,.013)
 					tag.position.y=2.04+tag.pixel_size*34.
@@ -1365,6 +1773,13 @@ func check_school_classes():
 	var named=[]
 	for room in rooms:
 		if (room[3]!=31 and room[3]!=2) or room[5] in ["楼梯间","教师办公室"]:continue
+		if room[5] in ["年级办公室","小教室"]:
+			if room[6].size()!=1 or room[4]!=0:errors+=1
+			var probe=Transform3D(Basis.IDENTITY,Vector3(room[6][0][0],.1,room[3]-1.))
+			if body.test_move(probe,Vector3.FORWARD*7.8):errors+=1
+			var pane=Transform3D(Basis.IDENTITY,Vector3(room[2]-1.65 if room[5]=="年级办公室" else room[0]+1.5,.1,room[3]+.96))
+			if not body.test_move(pane,Vector3.FORWARD*1.67):errors+=1
+			continue
 		counts[0 if room[3]==31 else 1]+=1
 		if room[6].size()!=2:
 			errors+=1
@@ -1389,7 +1804,7 @@ func check_school_classes():
 		if not body.test_move(window,Vector3.FORWARD*1.67):
 			print("OPEN WINDOW ",room)
 			errors+=1
-	if counts!=[16,23] or named!=["高三八班","高三九班"]:errors+=1
+	if counts!=[15,22] or named!=["高三八班","高三九班"]:errors+=1
 	print("CLASSROOMS ",counts," TWO DOORS EACH ",named," ERRORS ",errors)
 	return errors
 
@@ -1413,31 +1828,30 @@ func walk_named_classes():
 
 func walk_dorms():
 	var failed=0
-	for block in [[28,-111.25,57.4,16.5],[28,-79.75,57.4,16.5],[-32,-110,51,15],[-32,-81,51,15],[110,-79,21,17]]:
+	for block in [[28,-111.25,1,22.8],[28,-79.75,-1,22.8],[-32,-110,1,19.6],[-32,-81,1,19.6],[112,-81,1,5.]]:
 		var x=block[0]
 		var z=block[1]
-		var face=-1 if x==28 and z==-79.75 else 1
-		var axis=block[2]*.5-2.8
-		var rear=z-face*block[3]*.5
-		var front=rear+face*9
-		var aisle=front+face*2.16
-		var start=z+face*(block[3]*.5+2.65)
-		var path=[[x,start],[x,aisle],[x-axis,aisle],[x+axis,aisle],[x,aisle],[x,start]]
-		if x==28:
-			path=[[x,start],[x,z],[1.4,z],[54.6,z],[x,z],[x,start]]
-			for a in [1.4,13.3,32.1,54.6]:
-				if not await check_route([[a,z],[a,z-6.4],[a,z+6.4],[a,z]]):failed+=1
-			if not await check_route([[18.6,z],[18.6,z-4.5],[16.3,z-4.5],[18.6,z-4.5],[20.9,z-4.5],[18.6,z-4.5],[18.6,z]]):failed+=1
+		var face=block[2]
+		var axis=block[3]
+		var east=x==112
+		change_player(Player.ORIGINAL if x==28 else Player.GIRLS[0])
+		var reach=axis+3.8
+		var start=z+face*11.
+		var path=[[x,start],[x,z],[x-reach,z],[x+reach,z],[x,z],[x,start]]
+		if east:path=[[82,z],[94.5,z],[101.4,z],[x+reach,z],[x,z],[82,z]]
 		if not await check_route(path):
 			print("BAD DORM ENTRY ",block)
 			failed+=1
-		if not body.test_move(Transform3D(Basis.IDENTITY,Vector3(x,.105,rear+face*1.3)),Vector3(0,0,-face*2.6)):
+		for side in [-1,1]:
+			var a=x+side*reach
+			if not await check_route([[a,z],[a,z-6.4],[a,z+6.4],[a,z]]):failed+=1
+			if not await check_switchback("DORM "+str([x,z,side]),x+side*axis,z-face*.68,z-face*7.31,.85*side,false):failed+=1
+		var wc=x if east else x-9.4
+		if not await check_route([[wc,z],[wc,z-4.5],[wc-2.3,z-4.5],[wc,z-4.5],[wc+2.3,z-4.5],[wc,z-4.5],[wc,z]]):failed+=1
+		if not body.test_move(Transform3D(Basis.IDENTITY,Vector3(x,.105,z-face*6.95)),Vector3(0,0,-face*2.6)):
 			print("OPEN DORM REAR ",block)
 			failed+=1
-		for side in [-1,1]:
-			if x==28:
-				if not await check_switchback("BOYS "+str([z,side]),x+side*22.8,z-face*.68,z-face*7.31,.85*side,false):failed+=1
-			elif not await check_switchback("DORM "+str([x,z,side]),x+side*axis,front+face,front-face*7.92,1.4*face,false):failed+=1
+	change_player(Player.ORIGINAL)
 	print("DORMITORIES 5 STAIRCASES 10 ERRORS ",failed)
 	return failed
 
@@ -1446,6 +1860,21 @@ func walk_offices():
 	yaw=0.
 	for door in office_doors:
 		var p=door.position
+		if is_zero_approx(door.rotation.y):
+			body.position=p+Vector3(0,.04,1.12)
+			body.velocity=Vector3.ZERO
+			test_axis=Vector3.ZERO
+			for frame in 15:await get_tree().physics_frame
+			if door.fraction<.99:failed+=1
+			for dz in [-8.4,1.12]:
+				if not await walk_to(p.x,p.z+dz):failed+=1
+				if dz<0:
+					for frame in 36:
+						if door.fraction<.01:break
+						await get_tree().physics_frame
+					print("GRADE OFFICE CLOSED ",p," fraction ",door.fraction)
+					if door.fraction>.01:failed+=1
+			continue
 		var side=signf(p.x)
 		body.position=p+Vector3(-side*1.29,.04,0)
 		body.velocity=Vector3.ZERO
@@ -1467,7 +1896,7 @@ func walk_offices():
 					print("OFFICE DID NOT CLOSE ",p)
 					failed+=1
 	print("OFFICE ENTRY EXIT ",office_doors.size()," ERRORS ",failed)
-	return failed if office_doors.size()==14 else failed+1
+	return failed if office_doors.size()==16 else failed+1
 
 func check_rooms():
 	var errors=0
@@ -1609,11 +2038,19 @@ func check_cast():
 	var failed=0
 	for i in range(Player.NAMES.size()):
 		picker.open()
+		var tab=picker.TEACHER_TAB if Player.ORDER[i] in Player.TEACHERS else picker.STUDENT_TAB
+		picker.respond(picker.hit(tab.get_center()))
 		picker.respond(picker.hit(picker.slot(Player.ORDER[i]).get_center()))
 		if picker.choice!=Player.ORDER[i] or picker.preview.index!=Player.ORDER[i]:failed+=1
 		for k in range(4):await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("user://cast"+str(i)+".png")
+		if Player.ORDER[i] in Player.TEACHERS:
+			picker.angle=PI*.5
+			picker.target_angle=picker.angle
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("user://side"+str(i)+".png")
 		picker.target_angle=PI
 		picker.angle=PI
 		await get_tree().process_frame
@@ -1627,12 +2064,26 @@ func check_cast():
 	menu(true)
 	picker.open()
 	picker.respond(KEY_DOWN)
-	if picker.choice!=Player.ORIGINAL:failed+=1
+	if picker.choice!=Player.TEACHERS[0]:failed+=1
 	picker.respond(KEY_UP)
 	if picker.choice!=Player.ORDER.back():failed+=1
 	picker.respond(KEY_1)
 	picker.respond(KEY_ESCAPE)
 	if not paused or picker.visible or avatar.index!=Player.ORDER.back():failed+=1
+	picker.open(true)
+	picker.respond(KEY_A)
+	for n in Player.ORDER.size():
+		if Player.ORDER[n]==avatar.index:continue
+		var key=picker.hit(picker.npc_card(n).get_center())
+		if key!=picker.PICK+n:failed+=1
+		picker.respond(key)
+		if Player.ORDER[n] in picker.draft:failed+=1
+		picker.respond(key)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://npc36.png")
+	picker.respond(KEY_ENTER)
+	if students.size()!=Player.ORDER.size()-1:failed+=1
 	print("CAST CHECK ",failed," errors")
 	get_tree().quit(failed)
 

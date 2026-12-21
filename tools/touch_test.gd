@@ -16,6 +16,17 @@ func test():
 	await physics_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://touch-test.png")
+	game.checked_version=true
+	var home_ok=game.home and game.paused
+	touch(0,240,490,true)
+	touch(0,240,490,false)
+	home_ok=home_ok and game.picker.senior and game.picker.visible and game.picker.page.size()==23
+	touch(0,740,570,true)
+	touch(0,740,570,false)
+	touch(0,480,370,true)
+	touch(0,480,370,false)
+	home_ok=home_ok and not game.home and not game.paused and game.school!=null and game.school.grade==8
+	print("HOME TOUCH ",home_ok)
 	var before=game.body.position.z
 	touch(0,377,423,true)
 	touch(1,950,433,true)
@@ -25,7 +36,7 @@ func test():
 	game.touch_input(drag)
 	for i in range(roundi(Engine.physics_ticks_per_second*.42)):await physics_frame
 	print("moved ",before-game.body.position.z," yaw ",game.yaw)
-	var ok=game.body.position.z<before-1 and game.yaw<-.1
+	var ok=home_ok and game.body.position.z<before-1 and game.yaw<-.1
 	touch(0,377,423,false)
 	touch(1,950,433,false)
 	touch(0,1159,100,true)
