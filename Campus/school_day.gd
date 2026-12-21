@@ -166,6 +166,7 @@ func next_day():
 	reading=false
 
 func hint(p):
+	if life.returning:return "通过二门返校，进校无需假条"
 	if life.calming:return "心情太低睡不着，正在静心，按 L 停止"
 	if life.choosing:return "按数字选舍友，按 J 取消"
 	if life.playing:return "熬夜玩游戏会更困，按 P 收起"

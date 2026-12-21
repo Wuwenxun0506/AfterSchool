@@ -684,6 +684,23 @@ func begin_school(id):
 	menu(true)
 	hud.queue_redraw()
 
+func return_at_second_gate():
+	school.life.away=false
+	school.life.returning=true
+	school.clear_pass()
+	body.position=Vector3(35.1,.09,66.525)
+	body.velocity=Vector3.ZERO
+	clear_sprint()
+	yaw=-PI*.5
+	pitch=-.08
+	avatar.rotation=Vector3(0,yaw,0)
+	evening=school.minute>=1080
+	east_gate.set_fraction(1.)
+	set_sun()
+	camera_pos()
+	toast="已到二门，向前走即可返校"
+	timer=3.
+
 func wake_up():
 	body.position=school.spawn
 	body.velocity=Vector3.ZERO
@@ -722,7 +739,7 @@ func lights_out():
 	furniture.stand(self)
 	school.sleeping=true
 	school.reading=false
-	body.position=school.spawn
+	if not school.director.sent_home:body.position=school.spawn
 	body.velocity=Vector3.ZERO
 	menu(true)
 	hud.queue_redraw()
@@ -744,9 +761,13 @@ func school_input(key):
 		return true
 	if school.sleeping:
 		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_E]:
+			var from_home=school.director.sent_home
 			school.next_day()
-			wake_up()
-			school.life.morning(self)
+			if from_home:
+				return_at_second_gate()
+			else:
+				wake_up()
+				school.life.morning(self)
 			menu(false)
 		elif key in [KEY_ESCAPE,KEY_HOME]:show_home()
 		return true
@@ -803,7 +824,7 @@ func advance_school(dt):
 		if school.minute>=1080 and not evening:
 			evening=true
 			set_sun()
-		if school.minute>=1350 and old_time<1350 and school.director.until<=school.minute and not school.in_bedroom(body.position):
+		if school.minute>=1350 and old_time<1350 and not school.life.returning and school.director.until<=school.minute and not school.in_bedroom(body.position):
 			furniture.stand(self)
 			body.position=school.spawn
 			body.velocity=Vector3.ZERO
@@ -932,7 +953,7 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.5.1"
+const VERSION="0.5.11"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
@@ -1465,7 +1486,7 @@ func daylight():
 	add_child(sun)
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=135
-	sun.shadow_blur=1.8
+	sun.shadow_blur=2.15
 	if handheld:
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance=72
@@ -1498,19 +1519,19 @@ void sky(){
 	env.sky.sky_material=pm
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled=true
-	env.fog_density=.00225
+	env.fog_density=.00195
 	env.fog_sky_affect=0.0
 	set_sun()
 const DAY_SKY=preload("res://assets/sky/day_sky.png")
 const SUNSET_SKY=preload("res://assets/sky/sunset_sky.png")
 func set_sun():
 	sun.rotation_degrees=Vector3(-22 if evening else -48,55 if evening else -36,0)
-	sun.light_color=Color("ffb873" if evening else "fff0d8")
+	sun.light_color=Color("ffb773" if evening else "fff1df")
 	sun.light_energy=.474 if evening else .404
-	env.ambient_light_color=Color("c6bce0" if evening else "e3edff")
-	env.ambient_light_energy=.54 if evening else .635
+	env.ambient_light_color=Color("b8bbe5" if evening else "d4e6ff")
+	env.ambient_light_energy=.52 if evening else .61
 	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
-	env.fog_light_color=Color("ffd6ae" if evening else "c4def3")
+	env.fog_light_color=Color("ffd5b4" if evening else "bcdaee")
 	var m=env.sky.sky_material
 	m.set_shader_parameter("panorama",SUNSET_SKY if evening else DAY_SKY)
 	m.set_shader_parameter("daylight",not evening)
@@ -2182,10 +2203,13 @@ func _physics_process(dt):
 			body.velocity.x=0.
 			toast="出二门须到揽月楼年级办公室申请假条"
 		timer=2.4
-	if school and school.life.away:
+	if school and (school.life.away or school.life.returning):
 		if before.x<37.6 and body.position.x>=37.6 and absf(body.position.z-66.525)<3.:
 			school.life.away=false
-		elif before.z<=114.9 and body.position.z>114.9 and absf(body.position.x)<21:
+			school.life.returning=false
+			toast="已进入校园"
+			timer=1.5
+		elif school.life.away and before.z<=114.9 and body.position.z>114.9 and absf(body.position.x)<21:
 			school.life.depart(self)
 			return
 	if body.position.y< -3:
@@ -2194,6 +2218,11 @@ func _physics_process(dt):
 			body.velocity=Vector3.ZERO
 		else:travel(0)
 	var move=Vector2(body.velocity.x,body.velocity.z).length()
+	if school:
+		var delta_pos=body.position-before
+		delta_pos.y=0.
+		move=minf(move,delta_pos.length()/maxf(dt,.0001))
+		if move>.08 and v.length()>.01:v=delta_pos.normalized()
 	if school and (school.food.donor>=0 or school.life.visit>0) and v.length()<.01:
 		var dir=school.food.approach if school.food.donor>=0 else school.life.visit_dir
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-dir.x,-dir.z),dt*9)
@@ -2205,7 +2234,10 @@ func _physics_process(dt):
 	avatar.position.y=0.0
 	avatar.rotation.x=0.0
 	avatar.torso.rotation=Vector3.ZERO
-	avatar.animate(dt,move,not body.is_on_floor())
+	if school and body.is_on_floor() and fall_lie_t<=0.:
+		avatar.school_walk(dt,move)
+	else:
+		avatar.animate(dt,move,not body.is_on_floor())
 	if fall_lie_t>0.0:
 		# 从二楼摔落后仰面躺地一会儿（脸上带卡通血迹）
 		avatar.rotation.x=-PI*0.5
@@ -2531,10 +2563,11 @@ func _process(dt):
 				p[0].visible=true
 				p[5].visible=not clean
 				continue
-			var sampled=chat.advance_route(p[0].index,dt,p[4],p[1],p[2],p[3])
-			p[0].position=sampled[0]
-			var d:Vector3=sampled[1]
-			p[0].rotation.y=atan2(-d.x,-d.z)
+			if not school:
+				var sampled=chat.advance_route(p[0].index,dt,p[4],p[1],p[2],p[3])
+				p[0].position=sampled[0]
+				var d:Vector3=sampled[1]
+				p[0].rotation.y=atan2(-d.x,-d.z)
 			if school and p[0].index in Player.SUBJECTS:
 				if p[0].index==27 and school.life.visit>0:
 					school.life.mentor(p[0],self,dt)
@@ -3134,7 +3167,7 @@ func verify():
 			camera.look_at(Vector3(-26,0,0))
 		if i==20:
 			camera.near=.195
-			env.fog_density=.00225
+			env.fog_density=.00195
 			body.position=Vector3(-83,.042,-38)
 			camera.position=Vector3(-83.76,1.45,-40.97)
 			camera.look_at(Vector3(-83,.99,-38))

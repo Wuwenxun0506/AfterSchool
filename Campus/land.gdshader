@@ -83,7 +83,7 @@ void fragment(){
        // 广场暖色地砖：温润石材质感 + 柔和砖缝
        vec2 tile=p*vec2(1.1,1.65);
        tile.x+=.5*mod(floor(tile.y),2.);
-       c*=.955+.052*hash(floor(tile))-.115*edge(tile,.006)*farfade;
+       c*=.905+.062*hash(floor(tile))-.115*edge(tile,.006)*farfade;
        c+=(coarse-.5)*.032+(fine-.5)*.024*farfade;
        rough=.76;
        spec_amt=.26;
@@ -96,8 +96,8 @@ void fragment(){
        // 湖心亭清澈动态湖水 + 阳光波光反射
        vec2 water=p*vec2(.95,5.2);
        float val=noise2(water+campus_time*.48)+noise2(water*1.63-vec2(.42,.15)*campus_time)*.5;
-       c=mix(vec3(.075,.41,.49),vec3(.26,.72,.73),smoothstep(.2,1.08,val));
-       c=mix(c,vec3(.95,1.,.96),smoothstep(1.15,1.24,val)*.82);
+       c=mix(vec3(.045,.32,.43),vec3(.19,.65,.65),smoothstep(.2,1.08,val));
+       c=mix(c,vec3(.95,1.,.96),smoothstep(1.15,1.24,val)*.53);
        rough=.10;
        spec_amt=1.25;
        if(high_detail>.5){
@@ -107,12 +107,14 @@ void fragment(){
        }
     } else if (c.g>c.r+.07) {
        // 草坪与球场草皮：柔润自然起伏，无颗粒马赛克
+       c*=mix(vec3(.77,.91,.98),vec3(1.02,1.04,.88),coarse);
        c*=.92+.12*coarse+.05*noise2(p*3.2)+.04*(fine-.5)*farfade;
        rough=.92;
        spec_amt=.10;
     } else if(c.r<.64) {
        // 柏油马路：细腻沥青微质感 + 柔和微光泽
        float asphalt=fbm2(p*2.8);
+       c*=vec3(.93,.975,1.02);
        c*=.84+.085*coarse+.055*(asphalt-.5)*farfade;
        rough=.78;
        spec_amt=.28;
@@ -131,7 +133,8 @@ void fragment(){
        float brick_var=hash(floor(br));
        float gap=edge(br,.014);
        c*=mix(vec3(.93,.91,.92),vec3(1.04,1.01,.98),brick_var)*farfade + (1.-farfade);
-       c=mix(c,vec3(.76,.73,.69),gap*.32*farfade);
+       c*=vec3(.965,.896,.876);
+       c=mix(c,vec3(.76,.73,.69),gap*.24*farfade);
        // 墙脚自然接地压暗 + 楼层腰线下微微阴凉感
        c*=mix(vec3(.80,.72,.72),vec3(1.),bottom);
        c*=.96+.04*smoothstep(0.,.35,level);
@@ -161,7 +164,7 @@ void fragment(){
        rough=.86;
     } else if(c.r>.75 && c.g>.70 && c.b>.60) {
        // 浅色/米黄墙面与窗台线条：细腻粉刷肌理 + 柔和层间接地压暗
-       c*=.97+.045*(fbm2(wall*2.2)-.5)*farfade;
+       c*=.94+.045*(fbm2(wall*2.2)-.5)*farfade;
        rough=.86;
        spec_amt=.16;
     }
@@ -178,7 +181,11 @@ void fragment(){
  if(school){
     float window_dist=abs(p.y-(p.y>10. ? 26. : -3.));
     float daylight=smoothstep(1.0,4.85,window_dist);
-    glow+=.27+.20*daylight+.16*sunset;
+    glow+=.30+.24*daylight+.16*sunset;
+    if (wn.y>.9 && level>.55 && level<1.18) {
+       float reflected_sky=.5+.5*cos(wp.x*1.8);
+       c*=mix(vec3(1.),vec3(1.08,1.045,.985),daylight*reflected_sky);
+    }
     if(wn.y>.98)glow+=.066;
     c*=vec3(1.03,1.01,.975);
     if(level>2.81 && level<2.89 && c.r>.97 && c.g>.97 && c.b>.9)glow+=.95;
@@ -187,7 +194,8 @@ void fragment(){
          || (abs(p.x-28.)<28.55 && min(abs(p.y+79.75),abs(p.y+111.25))<8.10)
          || (abs(p.x-110.)<10.35 && abs(p.y+79.)<8.35);
  if(dorm && wp.y<17.82){
-    glow+=.25+.16*sunset;
+    glow+=.27+.16*sunset;
+    c*=mix(vec3(1.),vec3(1.045,1.01,.965),sunset);
     if(level>3.18 && level<3.39 && c.r>.95)glow+=.68;
  }
  if(west_hall){
@@ -206,7 +214,13 @@ void fragment(){
     if(wn.y<-.95 && c.r>.92 && c.g>.91 && c.b<.93)glow+=.48;
     if(wp.x>110.5 && wp.y>7.8 && abs(wp.z+41.)<16.1)glow+=.28;
  }
+ // Subtle warm sun and cool indirect light; soften bright paving and trim.
  c*=m*.91;
+ c/=vec3(1.)+.085*max(c-vec3(.48),vec3(0.));
+ if(wn.y>.95 && wp.y<.15 && high_detail>.5){
+    float clouds=noise2(wp.xz*.034+vec2(.008,.004)*campus_time);
+    c*=mix(vec3(.87,.91,.98),vec3(1.02,1.01,1.),smoothstep(.22,.83,clouds));
+ }
  if(high_detail>.5 && length(bump_w)>.0001){
     NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_w,0.)).xyz);
  }

@@ -428,6 +428,30 @@ func animate(dt,speed,in_air):
 		lock.rotation.z=sin(phase)*.036*blend
 
 
+# School movement uses the distance covered, independently of the timetable.
+func school_walk(dt:float,speed:float):
+	var pace=clampf(speed,0.,11.5)
+	var run=smoothstep(4.5,8.5,pace)
+	var stride=lerpf(1.92,3.08,run)
+	var cycle=fposmod(phase+TAU*dt*pace/stride,TAU)
+	# Preserve eye, hair and clothing animation while driving the step phase.
+	phase=cycle-dt*(5.1+pace*.95)
+	animate(dt,pace,false)
+	var weight=blend
+	var swing=sin(phase)
+	var skirt=.54 if index in [24,26] else 1.
+	torso.rotation=Vector3(-(.035+.11*run),swing*.075,cos(phase)*.023)*weight
+	torso.position.y=.008*sin(clock*2.9)+(.024+.035*run)*weight*absf(cos(phase))
+	for joint in limbs:
+		var side:float=joint[4]
+		var reach=swing*side
+		var lift=maxf(0.,cos(phase)*side)
+		var knee=(.085+(.58+.65*run)*lift)*weight*skirt
+		joint[0].rotation=Vector3(reach*(.54+.26*run)*weight*skirt+knee*.53,0,0)
+		joint[1].rotation=Vector3(-knee,0,0)
+		joint[2].rotation=Vector3((-reach*(.46+.26*run)-.12)*weight,0,side*.095)
+		joint[3].rotation=Vector3(.28+weight*(.16+.67*run+.09*lift),0,0)
+
 func sculpt_hair():
 	var p=torso
 	var glint=Color(hair).lightened(.065).to_html(false)

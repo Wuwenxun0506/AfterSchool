@@ -14,12 +14,27 @@ func card(x,y,w,h,col,r=12):
 	draw_style_box(style,Rect2(x,y,w,h))
 func label(x,y,s,n=18,col=PAPER,w=-1):
 	draw_string(game.font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_CENTER if w>0 else HORIZONTAL_ALIGNMENT_LEFT,w,n,col)
+func roof_color(x,z):
+	if z<=-70 and (x==-32 or x==28 or x==112):return Color("a0c6da")
+	if (x==-83 and z==-40) or (x==92 and z==-41):return Color("efbe74")
+	if absf(x)>96 and z<30 or z>108 or (x< -90 and z<40):return Color("a6c4b8")
+	return Color("ec9d7e")
+
+func map_tree(p:Vector2,r:float):
+	draw_circle(p+Vector2(1,2),r,Color("204a453a"),true,-1,true)
+	draw_circle(p,r,Color("458969"),true,-1,true)
+	draw_circle(p-Vector2(.7,.9),r*.74,Color("89be80"),true,-1,true)
+
 func pin(p,r,col):
+	draw_circle(p+Vector2(0,2),r+3,Color("102b4050"),true,-1,true)
 	draw_circle(p,r+2,INK,true,-1,true)
 	draw_circle(p,r,col,true,-1,true)
 func icon(p,scale_factor=1.0):
 	var v=Vector2.UP.rotated(-game.yaw)*scale_factor
 	var side=v.orthogonal()
+	var ring=13.*scale_factor
+	draw_circle(p,ring,Color("086c9166"),true,-1,true)
+	draw_arc(p,ring,0.,TAU,36,Color("f0fffea6"),1.2,true)
 	var a=PackedVector2Array([p+v*11,p-v*8+side*7,p-v*4,p-v*8-side*7,p+v*11])
 	draw_colored_polygon(a,Color("008fb3"))
 	draw_polyline(a,Color.WHITE,2,true)
@@ -192,18 +207,21 @@ func button(b,title,primary=false):
 const YARD_WALL=[[-2,-95.5,.44,53],[28,-122,60,.44],[28,-69,60,.44],[58,-110.45,.44,23.1],[58,-80.55,.44,23.1]]
 func chart():
 	draw_rect(Rect2(0,0,1280,720),Color("0e2037bf"))
-	card(58,37,1164,646,DARK,24)
+	card(58,43,1164,646,Color("05162266"),24)
+	card(58,37,1164,646,Color("102d40fa"),24)
+	card(82,65,5,30,GOLD,2)
+	card(910,110,291,536,Color("1b3c50"),16)
 	label(99,92,"校园地图",30)
 	label(249,90,"重回高三   /   校内步行，地图仅供查看" if game.school else "点击地点前往    /    ↑ ↓ 选择    ← 直达点    → 集章点    回车前往",17,SOFT)
 	button(CLOSE_MAP,"M   收起地图")
-	card(88,111,809,535,Color("244753"))
+	card(88,111,809,535,Color("234b54"))
 	for i in range(1,31):draw_line(Vector2(88+i*26,111),Vector2(88+i*26,646),Color("9acdc214"))
 	for i in range(1,21):draw_line(Vector2(88,111+i*26),Vector2(897,111+i*26),Color("9acdc214"))
-	block(-38,-42.5,328,169,"eee3c9",9)
-	block(-5,78,262,88,"eee3c9",6)
+	block(-38,-42.5,328,169,"f3eedb",9)
+	block(-5,78,262,88,"f3eedb",6)
 	for r in [[-91,12.5,58,8],[14,13,152,10],[86,20,8,15],[104,24.5,36,6],[-5,41,241,9],[-4,-14,242,9],[0,-65,244,8],[-56,-96,108,7],[82,-107,15,37],[62,-95.5,42,5],[60,-42,9,166],[-63,-4,9,234],[-105,-46,8,124],[-63,80,4,21],[-74,90,24,4],[-51,69.5,29,4]]:
 		stripe(r[0],r[1],r[2]+1,r[3]+1,"fff6e6")
-		stripe(r[0],r[1],r[2],r[3],"b1b7b1")
+		stripe(r[0],r[1],r[2],r[3],"9cacab")
 	for x in range(-53,55,6):stripe(x,13,3,.73,"fff7cb")
 	for z in range(-118,40,6):stripe(60,z,.73,3,"fff7cb")
 	block(-155.5,-42.59,91,166.18,"91bb7b",2)
@@ -242,9 +260,18 @@ func chart():
 			for s in [-1,1]:
 				stripe(x,z+10.3*s,5.2,6.2,"eb9d69")
 	block(45.32,89,15.32,52,"d9a882",1)
-	block(42,-41,30,41,"91bb70",9)
+	block(42,-41,30,41,"90bc87",10)
+	block(42,-41,23,30,"d1ecc9",15)
 	block(42,-41,21,28,"62b9c5",15)
+	for z in [-49,-44,-39,-34]:
+		stripe(36,z,3.1,.6,"a0e2dc")
+		stripe(48,z+1,2.4,.6,"aaece0")
 	stripe(42,-36,2.7,17,"ffefc7")
+	for x in [-48,-42,-36,-30,-24,-18,-12,-6,6,12,18,24,30,36,42,48]:
+		map_tree(project(x,47),3.2)
+	for z in range(-56,36,7):
+		map_tree(project(-55,z),3.7)
+		map_tree(project(54,z),3.7)
 	for bed in game.round_beds:
 		var center=project(bed[0],bed[1])
 		draw_circle(center,bed[2]*2.3,Color("619654"))
@@ -252,8 +279,7 @@ func chart():
 		draw_circle(center,1.7,GOLD)
 	for t in game.trees:
 		var point=project(t[0],t[1])
-		draw_circle(point,4.3,Color("508867"))
-		draw_circle(point-Vector2(1,1),3.0,Color("98c978"))
+		map_tree(point,4.2)
 	stripe(0,41,109,1.23,"f4d25f")
 	stripe(-48,56.76,1.39,20.5,"324846")
 	stripe(-48,94,1.39,44,"324846")
@@ -274,16 +300,19 @@ func chart():
 		var z=r[1]
 		var w=r[2]
 		var d=r[3]
-		block(x+1,z+2,w,d,"7a776875",3)
-		block(x,z+.83,w,d,"984f42",2)
-		block(x,z-.78,w,d,"d88c68" if z>-70 else "bd7964",2)
+		var roof=roof_color(x,z)
+		block(x+1.1,z+1.9,w,d,"31444c3c",3)
+		block(x,z+.83,w,d,roof.darkened(.30),2)
+		block(x,z-.78,w,d,roof,2)
+		if w>10 and d>6:
+			stripe(x,z-d*.5+1.5,w-2,.62,"ffffff4c")
 		stripe(x,z-d*.5+.4,w-1,.64,"ffdaa9")
 		for i in range(int(w/6)):
 			stripe(x-w*.5+3+i*6,z+d*.5-1.59,3,1.16,"ffe7ad")
 	for r in [[0,58,"办公楼"],[0,26,"揽月楼"],[0,-3,"腾飞楼"],[0,-41,"博闻楼"],[-83,-40,"西餐厅"],[90,-41,"东餐厅"],[-32,-82,"女生公寓"],[28,-79.75,"男生公寓 · 南楼"],[28,-111.25,"男生公寓 · 北楼"],[28,-95,"小院"],[82,-121,"北门"],[108,-3,"澡堂"],[108,12.5,"东厕"],[-97.8,25.5,"西厕"],[-89,102,"求真楼"],[-85,53,"实验楼"],[91,34,"敬业楼"],[78,48,"笃行楼"]]:
 		var xy=project(r[0],r[1])
 		if r[2]=="西餐厅":xy.y-=18
-		label(xy.x-40,xy.y+3,r[2],13,Color("502e2b"),80)
+		label(xy.x-40,xy.y+3,r[2],13,Color("322f31"),80)
 	stripe(37.6,92.7,1.75,46.6,"745649")
 	stripe(35.23,61.3,2.6,1.32,"745649")
 	stripe(45.5,66.5,15.1,5.8,"d9a882")
@@ -293,8 +322,16 @@ func chart():
 	stripe(45.32,112.73,15.04,4.12,"2f83a2")
 	stripe(45.32,115,15.42,1.49,"745649")
 	block(45.45,84.39,15.21,7.22,"468ba5",1)
-	label(115,154,"北",17)
-	draw_colored_polygon(PackedVector2Array([Vector2(123,161),Vector2(115,190),Vector2(123,183),Vector2(131,190)]),GOLD)
+	var compass=Vector2(130,171)
+	draw_circle(compass,27,INK,true,-1,true)
+	draw_arc(compass,26,0,TAU,48,Color("8cc4bc"),1.2,true)
+	label(110,138,"北",16,PAPER,40)
+	draw_colored_polygon(PackedVector2Array([compass+Vector2(0,-20),compass+Vector2(-9,9),compass,compass+Vector2(9,9)]),GOLD)
+	draw_colored_polygon(PackedVector2Array([compass+Vector2(0,19),compass+Vector2(-7,7),compass,compass+Vector2(7,7)]),SOFT)
+	for i in 4:
+		var y=246+29*i
+		card(103,y-11,11,11,[roof_color(28,-81),roof_color(92,-41),roof_color(0,0),roof_color(108,12)][i],3)
+		label(120,y,["宿舍","餐厅","教学","服务"][i],13,PAPER)
 	label(105,551,"●   我的寝室" if game.school else "●   已收集",15,GREEN)
 	label(105,582,"●   我的班级" if game.school else "●   待收集",15,GOLD)
 	label(105,614,"▲   当前位置",15,SOFT)
@@ -313,16 +350,19 @@ func chart():
 		pin(bed,7,GREEN)
 
 		icon(project(game.body.position.x,game.body.position.z),1.34)
-		label(922,159,d.class_name_text(),27,GOLD)
-		label(922,196,"揽月楼二楼",19,PAPER)
-		label(922,236,"从东侧楼梯上楼" if d.grade==9 else "从中间楼梯上楼",17,SOFT)
-		label(922,314,"我的寝室",24,GREEN)
-		label(922,352,"女生小院 · 一楼" if d.female else "男生小院南楼 · 一楼",18,PAPER)
-		label(922,435,"二门通行",23,PAPER)
-		label(922,470,"已有假条" if d.leave_pass else "无假条不能出二门",17,SOFT)
-		label(922,507,"揽月楼一楼东楼梯右侧",17,PAPER)
-		label(922,537,"年级办公室申请假条",16,SOFT)
-		label(922,605,"查看地图时已暂停计时",16,GOLD)
+		for top in [127,283,401]:
+			card(922,top,4,28,GOLD if top==127 else (GREEN if top==283 else SOFT),2)
+		for y in [258,377,568]:draw_line(Vector2(934,y),Vector2(1176,y),Color("d2e2e72c"),1.)
+		label(940,153,d.class_name_text(),27,GOLD)
+		label(940,196,"揽月楼二楼",19,PAPER)
+		label(940,236,"从东侧楼梯上楼" if d.grade==9 else "从中间楼梯上楼",17,SOFT)
+		label(940,307,"我的寝室",24,GREEN)
+		label(940,352,"女生小院 · 一楼" if d.female else "男生小院南楼 · 一楼",18,PAPER)
+		label(940,425,"二门通行",23,PAPER)
+		label(940,470,"返校直接进门" if d.life.returning else ("已有假条" if d.leave_pass else "出校需假条，返校可进"),17,SOFT)
+		label(940,507,"揽月楼一楼东楼梯右侧",17,PAPER)
+		label(940,537,"年级办公室申请假条",16,SOFT)
+		label(940,605,"查看地图时已暂停计时",16,GOLD)
 		return
 	var selected=game.map_choice
 	var hover=destination(get_local_mouse_position())
@@ -335,7 +375,8 @@ func chart():
 		var c=GREEN if game.visited.has(i) else GOLD
 		if i in [selected,hover]:c=PAPER
 		var p=pos(i)
-		pin(p,11,c)
+		if i in [selected,hover]:draw_circle(p,17,Color("20637e65"),true,-1,true)
+		pin(p,10,c)
 		label(p.x-13,p.y+5,str(i+1),14,INK,26)
 		var y=110+i*35
 		if i in [selected,hover]:card(922,y,272,34,Color("427478") if i==hover else Color("365569"),8)
@@ -344,7 +385,9 @@ func chart():
 		label(1123,y+24,"已收集" if game.visited.has(i) else "前往",14,c)
 	var player=project(game.body.position.x,game.body.position.z)
 	icon(player,1.34)
-	label(936,635,"纪念章    %02d  /  %02d"%[game.visited.size(),game.sites.size()],18,GOLD)
+	card(934,610,238,5,Color("385a68"),2)
+	if game.visited.size()>0:card(934,610,238.*game.visited.size()/game.sites.size(),5,GREEN,2)
+	label(936,639,"纪念章    %02d  /  %02d"%[game.visited.size(),game.sites.size()],18,GOLD)
 
 
 func guide():
@@ -500,17 +543,32 @@ func _draw():
 	var mini=minimap_rect()
 	card(mini.position.x,mini.position.y,mini.size.x,mini.size.y,Color("365569") if mini.has_point(get_local_mouse_position()) else DARK,17)
 	var origin=mini.position+Vector2(95,75)
+	var frame=Rect2(mini.position+Vector2(10,11),Vector2(170,129))
+	draw_rect(frame,Color("24515a"))
+	for col in range(1,8):
+		var x=frame.position.x+col*21
+		draw_line(Vector2(x,frame.position.y),Vector2(x,frame.end.y),Color("a1ebff0d"))
+	for row in range(1,6):
+		var y=frame.position.y+row*21
+		draw_line(Vector2(frame.position.x,y),Vector2(frame.end.x,y),Color("a1ebff0d"))
 	for r in [[-85,-94.7,50,62,"206c5b"],[-85,-94.7,47,59,"449a88"],[82,-110,17.6,32,"506170"],[36,-95.5,72,6,"506170"],[-155,-53,55,115,"c52b39"],[-155,-53,43,103,"40755c"],[-117,-56.5,10,13,"edb942"],[-117,-43,10,14,"bc4551"],[-117,-29.5,10,13,"3692ce"],[-155,24.5,42,27,"328d9b"],[-187,27,16,21,"ba7458"],[-110,-42.225,2,43.37,"206c5b"],[-110,11.52,2,57.96,"206c5b"],[-155.5,40.5,91,2,"206c5b"],[-201,-42.59,2,166.18,"206c5b"],[-155.5,-125.68,91,2,"206c5b"],[42,-41,23,29,"35899a"],[-91,12.5,58,8,"506170"],[14,13,152,10,"506170"],[86,20,8,15,"506170"],[104,24.5,36,6,"506170"],[-105,-46,8,124,"506170"],[-5,41,241,8,"506170"],[-5,-14,241,8,"506170"],[-5,-65,241,8,"506170"],[60,-4,8,239,"506170"],[-63,-4,8,239,"506170"]]:
 		var rc=Rect2(origin+(Vector2(r[0]-r[2]*.5,r[1]-r[3]*.5)-me)*.87,Vector2(r[2],r[3])*.87).intersection(Rect2(mini.position.x+10,mini.position.y+11,170,129))
 		if rc.has_area():draw_rect(rc,Color(r[4]))
 	for r in game.layout+YARD_WALL+[[-48,56.76,1.6,20.5],[-48,94,1.6,44],[82,-126,11,1.6],[37.6,92.7,1.35,46.6],[35.2,61.3,2.6,1.32],[45.32,115,15.42,1.49]]:
 		var p=origin+(Vector2(r[0],r[1])-me)*.87
 		var rect=Rect2(p-Vector2(r[2],r[3])*.435,Vector2(r[2],r[3])*.87).intersection(Rect2(mini.position.x+10,mini.position.y+11,170,129))
-		if rect.has_area():draw_rect(rect,Color("aa8772"))
+		if rect.has_area():
+			var color=roof_color(r[0],r[1]) if minf(r[2],r[3])>2. else Color("a2b1ac")
+			draw_rect(rect,color)
+			if rect.size.y>4:draw_line(Vector2(rect.position.x,rect.end.y-1),rect.end-Vector2(0,1),color.darkened(.34),1.5)
 	for j in range(0 if game.school else game.sites.size()):
 		var p=origin+(Vector2(game.sites[j][4],game.sites[j][5])-me)*.87
-		if Rect2(mini.position.x+14,mini.position.y+12,162,125).has_point(p):draw_circle(p,3.8,GREEN if game.visited.has(j) else GOLD)
+		if frame.grow(-5).has_point(p):
+			draw_circle(p,5.,INK,true,-1,true)
+			draw_circle(p,3.7,GREEN if game.visited.has(j) else GOLD,true,-1,true)
 	icon(origin,1.1)
+	draw_rect(frame,Color("e4fffa47"),false,1.)
+	draw_circle(frame.position+Vector2(157,14),11,INK,true,-1,true)
 	label(mini.position.x+159,mini.position.y+30,"北",13,PAPER)
 	if game.handheld or game.school:
 		if game.school:card(1064,199,190,29,DARK,7)
@@ -677,18 +735,23 @@ func draw_notice_modals():
 		draw_rect(Rect2(0,0,1280,720),Color("071828c8"))
 		card(290,82,700,548,Color("122c40fc"),22)
 		label(328,132,"更新公告栏",26,GOLD)
-		label(476,130,"放学以后 · 校园共创版",16,SOFT)
+		label(488,130,"放学以后  ·  "+game.VERSION,16,SOFT)
+		card(316,151,648,78,Color("20505b"),13)
+		label(336,182,"校园焕新",20,GOLD)
+		label(336,211,"蓝天云影，傍晚暖窗。大地图和小地图统一配色，教学楼、宿舍和餐厅更好找。",15,PAPER)
 		var logs=[
-			"1. 全新三大模式：纯净赏景（只看风景与 NPC）/ 更多玩法 / 重回高三",
-			"2. 新增角色「张旭」（高三九班体育委员），活动范围在运动场",
-			"3. 画面全面升级：3D 写实大树、蓝天立体云海、实体花草与建筑质感防闪烁优化",
-			"4. 校园新增户外健身器材与操场外塔吊，优化脚步声音量",
-			"5. 升级全校场景化不重复对话与 NPC 生态路线，单按 E 对话、Ctrl+E 坐下不冲突",
-			"6. 重回高三调慢作息节奏，NPC 改为物理步行通勤不瞬移，新增迟到逃课巡查机制",
-			"7. 更多玩法模式新增动作交互与多处隐藏校园彩蛋，欢迎大家亲自进校园探索发现！",
+			"三种模式可选，纯净赏景、更多玩法、重回高三。",
+			"九班加入体育委员张旭。去运动场找他，沿途还能发现校园彩蛋。",
+			"同学会按作息赶路，走路时随转向摆臂迈步，受击后会避开墙体。",
+			"回家后从二门返校，向前走即可入校。正常在校过夜仍从寝室起床。",
+			"靠近同学按 E 聊天，按 Ctrl + E 坐下。迟到或逃课时小心石主任。",
+			"修复天空和赞助页图片显示，调整路面、砖墙、湖水和绿化色彩。"
 		]
-		for i in range(logs.size()):
-			label(324,178+i*42,logs[i],15,PAPER)
+		for i in logs.size():
+			var y=266+i*46
+			label(328,y,"%02d"%(i+1),15,GREEN)
+			label(365,y,logs[i],15,PAPER)
+			if i<logs.size()-1:draw_line(Vector2(329,y+16),Vector2(949,y+16),Color("a2dfed21"))
 		if game.notice_wait>0.0:
 			var sec=ceili(game.notice_wait)
 			card(NOTICE_OK_BTN.position.x,NOTICE_OK_BTN.position.y,NOTICE_OK_BTN.size.x,NOTICE_OK_BTN.size.y,Color("3b5263"),12)
@@ -873,7 +936,7 @@ func draw_sleep():
 	label(0,280,"处理你！请回家" if d.director.sent_home else "熄灯休息",46,PAPER,1280)
 	label(0,338,"早读 %d / 40 分钟    ·    晚读 %d / 20 分钟"%[floori(d.read_time+.001),floori(d.evening_read+.001)],21,MINT_DAY,1280)
 	label(0,383,"石主任已通知家长，今天提前结束" if d.director.sent_home else ("巡夜被发现，明早去办公室" if d.life.reported else "明早六点起床    ·    休息 %d 分钟"%ceili(1800.-d.minute)),18,SOFT,1280)
-	button(WAKE,"下一天    ·    06:00 起床",true)
+	button(WAKE,"次日 06:00    ·    二门返校" if d.director.sent_home else "下一天    ·    06:00 起床",true)
 	button(SLEEP_HOME,"返回主页")
 
 func draw_schedule():

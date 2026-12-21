@@ -82,7 +82,7 @@ func update(d,delta):
 func violation(g):
 	var d=g.school
 	var p=g.body.position
-	if d.minute>=1350 or d.life.dozing or d.life.visit>0 or d.life.away:return ""
+	if d.life.returning or d.minute>=1350 or d.life.dozing or d.life.visit>0 or d.life.away:return ""
 	if d.life.buddy>=0 and not d.life.night_chat:return "自习说话"
 	if d.leave_pass or d.office(p) or d.minute<until or d.minute<390:return ""
 	if d.recitation():
@@ -112,7 +112,7 @@ func watch(g,dt):
 	# 迟到/逃课检测：早读、晚读、正课、自习超过 1.5 分钟仍未进班（且无假条）-> 石主任全校追踪 + 持续涨怒气
 	var since_slot=d.minute-d.periods[d.slot][0]
 	var must_attend=(d.recitation() or d.lesson()) and since_slot>=1.5
-	var is_truant=must_attend and not d.in_class(g.body.position) and not d.leave_pass and not d.office(g.body.position) and d.minute>=until and not d.life.away and not d.life.dozing and d.minute<1350 and g.rescue_t<=0.0
+	var is_truant=must_attend and not d.in_class(g.body.position) and not d.leave_pass and not d.office(g.body.position) and d.minute>=until and not d.life.away and not d.life.returning and not d.life.dozing and d.minute<1350 and g.rescue_t<=0.0
 	if is_truant:
 		truant_sec+=dt
 		if truant_sec>=2.5:

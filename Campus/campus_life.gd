@@ -32,6 +32,7 @@ var chat_after=0.
 var visit=0.
 var visit_dir=Vector3.ZERO
 var away=false
+var returning=false
 var home_seconds=0.
 var overnight=false
 var return_at=0.
@@ -137,6 +138,7 @@ func interrupt(d):
 	talking=0.
 
 func next_day(minute):
+	returning=false
 	sleep_at.clear()
 	choosing=false
 	calming=false
@@ -284,17 +286,9 @@ func return_home(g,dt):
 	if not overnight:d.tick((return_at-d.minute)/d.SPEEDS[d.speed],false)
 	d.director.ttl=0.
 	mood=100.
-	g.body.position=Vector3(40.1,.09,66.525)
-	g.body.velocity=Vector3.ZERO
-	g.yaw=0.
-	g.pitch=-.08
-	g.avatar.rotation.y=0.
-	g.evening=d.minute>=1080
-	g.set_sun()
-	g.camera_pos()
+	g.return_at_second_gate()
 	g.menu(false)
-	g.toast="已从二门返校，心情已回满"
-	g.timer=3.
+	g.toast="心情已回满，向前通过二门返校"
 
 func morning(g):
 	if reported:

@@ -98,14 +98,16 @@ func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:
 		nav_path[id]=[]
 		return false
 	var cur:Vector3=nav_pos[id]
+	var start=cur
 	var prev_g:Vector3=nav_goal[id]
+	nav_goal[id]=target_p
 	if prev_g.distance_to(target_p)>1.6:
-		nav_goal[id]=target_p
 		if cur.distance_to(target_p)>2.2:
 			nav_path[id]=build_commute_path(cur,target_p,id)
 		else:
 			nav_path[id]=[target_p]
 	var q:Array=nav_path[id]
+	if not q.is_empty():q[-1]=target_p
 	if q.is_empty():
 		if cur.distance_to(target_p)>0.45:
 			q=[target_p]
@@ -113,9 +115,8 @@ func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:
 		else:
 			nav_pos[id]=target_p
 			return false
-	var walk_spd=clampf(4.6*maxf(1.0,speed_scale*2.2),4.2,11.5)
+	var walk_spd=clampf(4.6*maxf(1.,speed_scale*2.2),4.2,11.5)
 	var rem=walk_spd*dt
-	var moved_dir=Vector3.ZERO
 	while not q.is_empty() and rem>0.0:
 		var nxt:Vector3=q[0]
 		var diff=nxt-cur
@@ -124,17 +125,18 @@ func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:
 			cur=nxt
 			rem-=d
 			q.pop_front()
-			if d>0.001:moved_dir=diff/d
 		else:
-			moved_dir=diff/d
-			cur+=moved_dir*rem
+			cur+=diff/d*rem
 			rem=0.0
 	nav_pos[id]=cur
 	a.position=cur
-	if moved_dir.length()>0.01:
-		a.rotation.y=lerp_angle(a.rotation.y,atan2(-moved_dir.x,-moved_dir.z),minf(1.0,dt*10.0))
-	a.animate(dt,minf(walk_spd,6.2),false)
-	return not q.is_empty()
+	if q.is_empty():return false
+	var motion=cur-start
+	motion.y=0.
+	if motion.length_squared()>.000001:
+		a.rotation.y=lerp_angle(a.rotation.y,atan2(-motion.x,-motion.z),1.-exp(-16.*dt))
+	a.school_walk(dt,motion.length()/maxf(dt,.0001))
+	return true
 
 func setup(g):
 	g.school.lessons_today.install(g)
@@ -233,7 +235,7 @@ func run(a,lane,d,dt):
 	var v=track(lane,d.minute+.04)-track(lane,d.minute-.04)
 	a.position=p
 	a.rotation.y=atan2(-v.x,-v.z) if v.length()>.001 else -PI/2.
-	a.animate(dt,8.5 if d.minute>=572 and d.minute<589 else 0.,false)
+	a.school_walk(dt,8.5 if d.minute>=572 and d.minute<589 else 0.)
 
 func follow(g,dt):
 	var d=g.school
@@ -246,13 +248,15 @@ func follow(g,dt):
 	g.yaw=angle
 	g.pitch=-.29
 	g.avatar.rotation.y=angle
-	g.avatar.animate(dt,8.5 if d.minute>=572 and d.minute<589 else 0.,false)
+	g.avatar.school_walk(dt,8.5 if d.minute>=572 and d.minute<589 else 0.)
 	g.camera_pos()
 
 func student(a,g,dt):
 	var d=g.school
 	var id=a.index
-	a.rotation=Vector3.ZERO
+	a.rotation.x=0.
+	a.rotation.z=0.
+	a.torso.rotation.z=0.
 	if books.has(id):books[id].visible=false
 	if d.food.trays.has(id):d.food.trays[id].visible=false
 	if d.food.donor==id:
@@ -284,12 +288,13 @@ func student(a,g,dt):
 		if step_commute(a,id,bp,dt,sp_scale):return
 		a.position=bp
 		a.rotation.y=-PI/2. if t<2 else (PI/2. if t>8 else PI+.3*sin(a.clock))
-		a.animate(dt,2.4 if ratio<1. else 0.,false)
+		a.school_walk(dt,(dest-base)*.52*sp_scale if ratio<1. else 0.)
 		return
 	if d.minute>=1350:
 		var sp_bed=beds[id]-Vector3(0,0,.89)
 		if step_commute(a,id,sp_bed,dt,sp_scale):return
 		a.position=sp_bed
+		a.rotation.y=0.
 		a.rotation.x=PI*.5-.112
 		a.animate(dt,0.,false)
 		if d.life.buddy==id:a.torso.rotation.x=-.32
@@ -303,6 +308,7 @@ func student(a,g,dt):
 			var bp2=beds[id]-Vector3(0,0,.89)
 			if step_commute(a,id,bp2,dt,sp_scale):return
 			a.position=bp2
+			a.rotation.y=0.
 			a.rotation.x=PI*.5-.112
 			a.animate(dt,0.,false)
 			return
@@ -317,7 +323,7 @@ func student(a,g,dt):
 		if step_commute(a,id,wp,dt,sp_scale):return
 		a.position=wp
 		a.rotation.y=PI if turn else 0.
-		a.animate(dt,3.6,false)
+		a.school_walk(dt,(28. if noon else 101.)/19.*sp_scale if u>0. and u<1. else 0.)
 		return
 	var seat_p=places[id]+Vector3(.036,0,0)
 	if step_commute(a,id,seat_p,dt,sp_scale):return
