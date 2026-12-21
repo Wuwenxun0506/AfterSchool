@@ -1,14 +1,14 @@
 extends RefCounted
 
-const SPEEDS=[.25,.5,.75,1.,2.,4.,8.]
-const LABELS=["0.25×","0.5×","0.75×","1×","2×","4×","8×"]
+const SPEEDS=[.12,.25,.35,.5,1.,2.,4.]
+const LABELS=["0.12×","0.25×","0.35×","0.5×","1×","2×","4×"]
 const BREAKS=["早餐","午餐","晚餐"]
 const Director=preload("res://director.gd")
 var director=Director.new()
 var grants=[]
 var day=1
 var minute=360.
-var speed=2
+var speed=1
 var grade=8
 var picking=true
 var timetable=false
@@ -193,7 +193,7 @@ func hint(p):
 	if title()=="午休":return "13:40 开始下午第一节"
 	if title() in ["午间自由活动","课间休息","晚读"]:return "接下来   ·   "+periods[slot+1][1]
 	if studying:return "正在自主学习   ·   伏案学习" if self_study() else "正在听讲   ·   面向黑板"
-	return "靠近空凳按 E 坐下学习" if in_class(p) else "请回揽月楼二楼的"+class_name_text()
+	return "靠近空凳按 Ctrl+E 坐下学习（单按 E 与同学聊天）" if in_class(p) else "请回揽月楼二楼的"+class_name_text()
 
 func pose(actor):
 	if reading and not book:book=make_book(actor)

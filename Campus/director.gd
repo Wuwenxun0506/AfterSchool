@@ -16,6 +16,10 @@ var drink_at=INF
 var last_round=-1
 var habit=""
 var props={}
+var hunting=false
+var truant_sec=0.0
+var truant_anger_t=0.0
+var hunt_warn_t=0.0
 
 func _init():
 	if randf()<.5:drink_at=randi_range(1120,1290)
@@ -58,6 +62,8 @@ func update(d,delta):
 		patrol.position=Vector3(28.4,.06,36.)
 		patrol.speed=0.
 		patrol.yaw=PI+.42*sin(d.minute*.54)
+		return
+	if hunting:
 		return
 	if delay==0.:delay=390.-360.-patrol.delay-(patrol.lengths[3]+5.71)*patrol.WALK/patrol.total
 	patrol.sample(d.minute-delay)
@@ -103,6 +109,60 @@ func watch(g,dt):
 		until=0.
 		say("罚站结束，回班吧")
 		cooldown=d.minute+5
+	# 迟到/逃课检测：早读、晚读、正课、自习超过 1.5 分钟仍未进班（且无假条）-> 石主任全校追踪 + 持续涨怒气
+	var since_slot=d.minute-d.periods[d.slot][0]
+	var must_attend=(d.recitation() or d.lesson()) and since_slot>=1.5
+	var is_truant=must_attend and not d.in_class(g.body.position) and not d.leave_pass and not d.office(g.body.position) and d.minute>=until and not d.life.away and not d.life.dozing and d.minute<1350 and g.rescue_t<=0.0
+	if is_truant:
+		truant_sec+=dt
+		if truant_sec>=2.5:
+			if not hunting:
+				hunting=true
+				patrol.at_desk=false
+				patrol.task="全校搜寻逃课学生"
+				say("迟到逃课了！全校给我找出来！",3.5)
+			truant_anger_t+=dt
+			if truant_anger_t>=6.0:
+				truant_anger_t=0.0
+				anger=mini(100,anger+6)
+				say("还不回班上课？怒气 +6%",2.6)
+			# 石主任主动朝玩家所在位置一路追寻过来
+			var goal=g.body.position
+			var diff=goal-patrol.position
+			if absf(diff.y)>1.5:
+				# 跨楼层时引导走揽月楼楼梯口
+				var stair_pt=Vector3(28.36,.06,32.0) if patrol.position.y<2.0 else Vector3(31.16,3.66,32.0)
+				if patrol.position.distance_to(stair_pt)<1.5:
+					patrol.position.y=move_toward(patrol.position.y,goal.y,dt*3.2)
+				else:
+					var sd=(stair_pt-patrol.position)
+					sd.y=0.0
+					if sd.length()>0.05:
+						patrol.position+=sd.normalized()*5.2*dt
+						patrol.yaw=atan2(-sd.x,-sd.z)
+			else:
+				var flat=Vector3(diff.x,0.0,diff.z)
+				if flat.length()>1.35:
+					patrol.position+=flat.normalized()*5.4*dt
+					patrol.yaw=atan2(-flat.x,-flat.z)
+					patrol.speed=5.4
+			if diff.length()<3.8 and absf(diff.y)<1.0 and d.minute>=cooldown:
+				target=Vector3(diff.x,0.0,diff.z)
+				d.life.interrupt(d)
+				d.life.mood=maxf(0.,d.life.mood-15.)
+				anger=mini(100,anger+22)
+				cooldown=d.minute+12
+				say("抓到你逃课迟到了！怒气 +22%",3.4)
+				start("踢",.88)
+				return
+	else:
+		if hunting:
+			hunting=false
+			truant_sec=0.0
+			truant_anger_t=0.0
+			say("算你回班快，专心上课！",2.6)
+		else:
+			truant_sec=0.0
 	if patrol.at_desk or d.minute<cooldown:return
 	var v=(g.furniture.target if g.furniture.sitting() else g.body.position)-patrol.position
 	if absf(v.y)>.65 or v.length()>4. or v.length()<.15:return
@@ -119,6 +179,24 @@ func watch(g,dt):
 	cooldown=d.minute+15
 	say(reason+"！怒气 +20%")
 	start("踢",.88)
+
+func catch_fight(g):
+	var d=g.school
+	var patrol=d.staff[23]
+	var v=g.body.position-patrol.position
+	if v.length()>3.2:
+		var dir=Vector3(v.x,0,v.z).normalized()
+		if dir.length()<0.1:dir=Vector3.FORWARD
+		patrol.position=g.body.position-dir*1.45
+		v=g.body.position-patrol.position
+	target=Vector3(v.x,0,v.z)
+	patrol.yaw=atan2(-target.x,-target.z)
+	d.life.interrupt(d)
+	d.life.mood=maxf(0.,d.life.mood-15.)
+	anger=mini(100,anger+25)
+	cooldown=d.minute+10
+	say("敢在学校打架？石主任来踹你！怒气 +25%",3.6)
+	start("踢",.92)
 
 func punish(g):
 	var d=g.school

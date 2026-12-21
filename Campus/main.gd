@@ -22,6 +22,384 @@ var timber_doors=[]
 var privacy_zones=[]
 var restrooms=[]
 var wash_left=0.
+var wash_dirty=false
+var wash_stall=-1
+const WASH_DURATION=2.6
+var toilet_poop:Node3D
+var real_trees:Node3D
+var air_peak_y=0.0
+var was_on_floor=true
+var fall_lie_t=0.0
+var rescue_t=0.0
+var rescue_step=-1
+var rescue_oyea_played=false
+var rescue_teachers={} # teacher_id -> angle
+var rescue_students={} # student_id -> angle
+var sfx_aiya:AudioStreamPlayer
+var sfx_oyea:AudioStreamPlayer
+var sfx_shi_kick:AudioStreamPlayer
+var sfx_xh=[]
+var npc_taunt={} # 小黄专属欠揍挑衅状态
+var xh_hit_idx=0
+const XH_LINES=[
+	"没吃饭吗？就这点力气？",
+	"哎呀！继续打呀，继续打！",
+	"打得好爽呀！再来两拳！",
+]
+const RESCUE_LINES=[
+	[23,"石主任","哎呀！同学千万冷静，别想不开啊，以后主任再也不踹你了！"],
+	[4,"围观同学","哦耶，要放假了！！大家快看，学校要提前放假了！"],
+	[27,"燕燕","哎呀！你们几个别瞎起哄！孩子别吓老师，我的教资还要不要了啊！！"],
+	[25,"鸭梨","别跳别跳！这次数学卷子我不讲评了，全班都给及格行不行！"],
+	[22,"刘主任","保教资要紧！都散开别喊放假了，快给同学顺顺气！"],
+]
+const SIT_KEY=-901
+const NOTICE_KEY=-902
+const DONATE_KEY=-903
+const CLOSE_NOTICE_KEY=-904
+var fun_mode=false
+var notice_seen=false
+var notice_wait=0.0
+const HOUZI_ID=4
+const WANG_ID=29
+var houzi_run=false
+var houzi_dist=0.0
+var houzi_chant_t=0.0
+var houzi_chant=""
+var houzi_last_beat=-1
+var houzi_voice:AudioStreamPlayer
+
+var crouching=false
+var crouch_blend=0.0
+var punch_t=0.0
+var punch_hand=1
+var shi_kick_t=0.0
+var shi_kick_dir=Vector3.FORWARD
+var shi_kicker:Node3D
+var chat=preload("res://campus_chat.gd").new()
+var npc_hits={}
+var npc_recoil={}
+var npc_flee={}
+var npc_counter={}
+var npc_hp={}
+var player_hp=100.0
+var player_hurt_t=0.0
+var regen_delay=0.0
+var cam_shake=0.0
+var target_npc_id=-1
+var target_npc_ttl=0.0
+var hit_fx_list=[]
+var home_panel=0 # 0=主页, 1=更新公告栏, 2=打赏收款码
+
+func spawn_hit_fx(pos:Vector3,is_heavy:bool=false):
+	var root=Node3D.new()
+	root.position=pos
+	add_child(root)
+	var m_core=StandardMaterial3D.new()
+	m_core.albedo_color=Color("fff4b8")
+	m_core.emission_enabled=true
+	m_core.emission=Color("ffba3b" if is_heavy else "ffe169")
+	m_core.emission_energy_multiplier=1.8
+	m_core.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	# 冲击波圆环
+	var ring=MeshInstance3D.new()
+	var tm=TorusMesh.new()
+	tm.inner_radius=0.08
+	tm.outer_radius=0.14
+	tm.rings=14
+	tm.ring_segments=6
+	ring.mesh=tm
+	ring.material_override=m_core
+	ring.rotation.x=PI*0.5
+	root.add_child(ring)
+	# 6 道漫画风放射打击火花射线
+	var bm=BoxMesh.new()
+	bm.size=Vector3(0.032,0.28 if is_heavy else 0.20,0.032)
+	for i in range(6):
+		var sp=MeshInstance3D.new()
+		sp.mesh=bm
+		sp.material_override=m_core
+		var a=float(i)*TAU/6.0+randf_range(-0.2,0.2)
+		sp.rotation=Vector3(randf_range(-0.4,0.4),a,PI*0.35)
+		root.add_child(sp)
+	hit_fx_list.append({"node":root,"t":0.28,"dur":0.28})
+
+func update_hit_fx(dt:float):
+	for i in range(hit_fx_list.size()-1,-1,-1):
+		var fx:Dictionary=hit_fx_list[i]
+		fx["t"]=float(fx["t"])-dt
+		var node:Node3D=fx["node"]
+		if float(fx["t"])<=0.0:
+			node.queue_free()
+			hit_fx_list.remove_at(i)
+		else:
+			var p=1.0-float(fx["t"])/float(fx["dur"])
+			var sc=0.55+p*2.1
+			node.scale=Vector3.ONE*sc
+			node.rotation.y+=dt*8.0
+
+func damage_player(amount:float,knock_dir:Vector3=Vector3.ZERO):
+	player_hp=maxf(0.0,player_hp-amount)
+	player_hurt_t=0.45
+	regen_delay=5.0
+	cam_shake=maxf(cam_shake,0.16)
+	if knock_dir.length()>0.05:
+		body.velocity.x=knock_dir.x*5.2
+		body.velocity.z=knock_dir.z*5.2
+	if player_hp<=0.0:
+		player_hp=100.0
+		toast="体力不支倒下了！稍作休息已恢复满血"
+		timer=3.0
+		body.velocity=Vector3.ZERO
+
+func ensure_tears(actor)->Node3D:
+	var tears=actor.torso.get_node_or_null("TearsFX")
+	if tears==null:
+		tears=Node3D.new()
+		tears.name="TearsFX"
+		actor.torso.add_child(tears)
+		var mat=StandardMaterial3D.new()
+		mat.albedo_color=Color("6ecbff")
+		mat.emission_enabled=true
+		mat.emission=Color("4db8ff")
+		mat.emission_energy_multiplier=0.55
+		mat.roughness=0.15
+		var drop=SphereMesh.new()
+		drop.radius=0.022
+		drop.height=0.068
+		for s in [-1.0,1.0]:
+			for k in range(2):
+				var mi=MeshInstance3D.new()
+				mi.mesh=drop
+				mi.material_override=mat
+				mi.position=Vector3(s*0.105,1.43-k*0.085,-0.275)
+				tears.add_child(mi)
+	return tears
+
+func toggle_crouch():
+	if home or paused or map_on or furniture.active or wash_left>0 or houzi_run:return
+	crouching=not crouching
+	if crouching:clear_sprint()
+
+func do_punch(hand_side:int=0):
+	if not fun_mode:return
+	if home or paused or map_on or furniture.active or wash_left>0 or punch_t>0.0:return
+	if school and (school.sleeping or school.food.dining or school.group.joined):return
+	punch_t=0.38
+	punch_hand=hand_side if hand_side!=0 else -punch_hand
+	# 检查是否真正击中前方 NPC（虚空挥拳不触发任何惩罚）
+	var fwd=Vector3(-sin(avatar.rotation.y),0.0,-cos(avatar.rotation.y)).normalized()
+	var hit_actor=null
+	for p in students:
+		var actor=p[0]
+		if not actor.visible:continue
+		var diff=actor.position-body.position
+		diff.y=0.0
+		if diff.length()<2.15 and diff.length()>0.1 and fwd.dot(diff.normalized())>0.25:
+			hit_actor=actor
+			break
+	if hit_actor==null:
+		return
+	sound(0)
+	var hid:int=hit_actor.index
+	var away=(hit_actor.position-body.position)
+	away.y=0.0
+	if away.length()<0.05:away=fwd
+	else:away=away.normalized()
+	# 隐藏彩蛋：打小黄（id == 12）触发专属欠揍剧情，绝不逃跑、越打越爽！
+	if hid==12:
+		npc_hp[hid]=100.0
+		target_npc_id=hid
+		target_npc_ttl=4.5
+		cam_shake=maxf(cam_shake,0.10)
+		spawn_hit_fx(hit_actor.position+Vector3(0,1.22,0),false)
+		var line:String=XH_LINES[xh_hit_idx%XH_LINES.size()]
+		if not muted and sfx_xh.size()==3:
+			sfx_xh[xh_hit_idx%3].play()
+		xh_hit_idx+=1
+		npc_taunt[hid]={"t":2.2}
+		chat.say_from(hid,"小黄",line,3.4)
+	else:
+		var cur_hp:float=float(npc_hp.get(hid,100.0))
+		cur_hp=maxf(0.0,cur_hp-35.0)
+		npc_hp[hid]=cur_hp
+		target_npc_id=hid
+		target_npc_ttl=4.5
+		cam_shake=maxf(cam_shake,0.11)
+		spawn_hit_fx(hit_actor.position+Vector3(0,1.22,0),cur_hp<=5.0)
+		if cur_hp<=5.0:
+			# 血量见底：触发流泪特效并哭着被打跑，逃跑后恢复满血
+			npc_hp[hid]=100.0
+			npc_flee[hid]={"t":6.5,"dir":away}
+			npc_recoil.erase(hid)
+			npc_counter.erase(hid)
+			chat.on_cry(hid,Player.NAMES[hid])
+		elif cur_hp<=66.0 and randf()<0.75:
+			# 被打后会反手还击一拳！
+			npc_counter[hid]={"t":0.52,"hit_done":false}
+			npc_recoil.erase(hid)
+			chat.on_counter(hid,Player.NAMES[hid])
+		else:
+			# 受击后退并抬手格挡反制
+			npc_recoil[hid]={"t":0.48,"dir":away}
+			chat.on_hit(hid,Player.NAMES[hid])
+	# 只有真正打中 NPC 且被附近老师（或石主任）看到时，才触发石主任过来踹你
+	var seen=false
+	if school:
+		for id in school.staff:
+			var st=school.staff[id]
+			if not st.at_desk and st.position.distance_to(body.position)<18.0:
+				seen=true
+				break
+	if not seen:
+		for p in students:
+			var actor=p[0]
+			if actor.visible and actor.index in Player.TEACHERS and actor.position.distance_to(body.position)<18.0:
+				seen=true
+				break
+	if seen:
+		if school:
+			school.director.catch_fight(self)
+		else:
+			trigger_shi_kick()
+
+func trigger_shi_kick():
+	if shi_kick_t>0.0:return
+	shi_kick_t=0.95
+	crouching=false
+	clear_sprint()
+	var fwd=Vector3(-sin(avatar.rotation.y),0.0,-cos(avatar.rotation.y)).normalized()
+	shi_kick_dir=-fwd
+	shi_kicker=null
+	for p in students:
+		if p[0].index==23:
+			shi_kicker=p[0]
+			break
+	if shi_kicker==null:
+		if not npc_ids.has(23):
+			npc_ids.append(23)
+			sync_students()
+		for p in students:
+			if p[0].index==23:
+				shi_kicker=p[0]
+				break
+	if shi_kicker:
+		shi_kicker.visible=true
+		shi_kicker.position=body.position+fwd*1.55
+		shi_kicker.rotation.y=atan2(fwd.x,fwd.z)
+	chat.say_from(23,"石主任","敢在学校动手打架？吃我一脚！",3.5)
+	toast="被老师看到了！石主任过来踹了你一脚（HP -25）"
+	timer=3.0
+	damage_player(25.0,shi_kick_dir)
+	spawn_hit_fx(body.position+Vector3(0,1.1,0),true)
+	if not muted and sfx_shi_kick:sfx_shi_kick.play()
+
+func apply_crouch_pose(actor,move_spd:float):
+	actor.seated_dress(true)
+	actor.position.y=-0.30
+	actor.torso.rotation.x=-0.18
+	var walk_sw=sin(elapsed*7.5)*minf(1.0,move_spd/2.2)*0.45
+	for arm in actor.limbs:
+		var side:float=arm[4]
+		arm[0].rotation.x=1.42+walk_sw*side
+		arm[0].rotation.z=side*0.12
+		arm[1].rotation.x=-1.82-walk_sw*side*0.5
+		arm[2].rotation.x=0.58-walk_sw*side*0.5
+		arm[3].rotation.x=0.88
+
+func apply_punch_pose(actor):
+	# 左勾拳 (punch_hand=-1) / 右勾拳 (punch_hand=1)：抬肘横扫上扬勾拳
+	var p=clampf(1.0-punch_t/0.38,0.0,1.0)
+	var thrust=sin(p*PI)
+	var swing=sin(clampf(p*1.25,0.0,1.0)*PI)
+	actor.torso.rotation.y=-punch_hand*0.46*thrust
+	actor.torso.rotation.x=-0.10*thrust
+	for arm in actor.limbs:
+		var side:float=arm[4]
+		if signf(side)==signf(punch_hand):
+			arm[2].rotation.x=1.42*thrust
+			arm[2].rotation.z=side*(0.38-0.85*swing)
+			arm[3].rotation.x=1.18*thrust
+		else:
+			arm[2].rotation.x=0.35*thrust
+			arm[3].rotation.x=1.25*thrust
+
+func build_chant_wav()->AudioStreamWAV:
+	# 清脆有节奏的操场“一-二-一”口令提示音（后续可一键替换为真人语音）
+	var rate=22050
+	var dur=0.52
+	var total=int(rate*dur)
+	var data=PackedByteArray()
+	data.resize(total*2)
+	var notes=[[0.01,0.11,660.0],[0.16,0.11,780.0],[0.31,0.16,880.0]]
+	var ph=0.0
+	for i in range(total):
+		var t=float(i)/float(rate)
+		var smp=0.0
+		for n in notes:
+			if t>=n[0] and t<n[0]+n[1]:
+				var u=(t-n[0])/n[1]
+				var env=sin(u*PI)*pow(1.0-u,0.25)
+				ph+=TAU*n[2]/float(rate)
+				smp+=sin(ph)*env*0.42
+		var v=clampi(int(smp*32767.0),-32768,32767)
+		data[i*2]=v&255
+		data[i*2+1]=(v>>8)&255
+	var w=AudioStreamWAV.new()
+	w.format=AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate=rate
+	w.stereo=false
+	w.data=data
+	return w
+
+func in_playground():
+	if not fun_mode:return false
+	if not body or home or paused or map_on or furniture.active or wash_left>0:return false
+	if avatar.index in [HOUZI_ID,WANG_ID]:return false
+	if school and school.exercise():return false
+	return body.position.x>-204.0 and body.position.x<-112.0 and body.position.z>-122.0 and body.position.z<14.0
+
+func toggle_houzi_run():
+	if houzi_run:
+		stop_houzi_run(true)
+		return
+	if not in_playground():return
+	var changed=false
+	for rid in [HOUZI_ID,WANG_ID]:
+		if not npc_ids.has(rid):
+			npc_ids.append(rid)
+			changed=true
+	if changed:sync_students()
+	houzi_run=true
+	houzi_dist=0.0
+	houzi_chant_t=0.0
+	houzi_last_beat=-1
+	houzi_chant="一二一！"
+	crouching=false
+	sprinting=true
+	sound(1)
+
+func stop_houzi_run(show_msg=false):
+	if not houzi_run:return
+	houzi_run=false
+	houzi_chant=""
+	clear_sprint()
+	for p in students:
+		if p[0].index in [HOUZI_ID,WANG_ID]:
+			p[5].text=Player.NAMES[p[0].index]
+			p[5].font_size=52
+			p[5].modulate=Color("fff9e8")
+	if show_msg:
+		toast="猴子减肥结束！三人共跑 %d 米"%roundi(houzi_dist)
+		timer=2.6
+
+func apply_run_arms(actor,t:float):
+	var sw=sin(t*11.5)
+	for arm in actor.limbs:
+		var side:float=arm[4]
+		arm[2].rotation.x=sw*side*0.95+0.25
+		arm[2].rotation.z=-side*0.18
+		arm[3].rotation.x=1.35+sw*side*0.18
 
 func in_restroom():
 	if not body or home or paused or map_on or furniture.active:return false
@@ -29,11 +407,151 @@ func in_restroom():
 		if area.has_point(body.position):return true
 	return false
 
+func ensure_face_blood(actor)->Node3D:
+	var b=actor.torso.get_node_or_null("FaceBloodFX")
+	if b==null:
+		b=Node3D.new()
+		b.name="FaceBloodFX"
+		actor.torso.add_child(b)
+		var mat=StandardMaterial3D.new()
+		mat.albedo_color=Color("d62828")
+		mat.roughness=0.35
+		var drop=SphereMesh.new()
+		drop.radius=0.022
+		drop.height=0.055
+		# 额角擦伤 + 脸颊流血小痕迹（卡通风格）
+		for cfg in [
+			[Vector3(0.085,1.56,-0.255),Vector3(1.1,0.9,0.4)],
+			[Vector3(0.095,1.49,-0.260),Vector3(0.65,1.6,0.35)],
+			[Vector3(-0.045,1.39,-0.262),Vector3(0.75,1.4,0.35)],
+		]:
+			var mi=MeshInstance3D.new()
+			mi.mesh=drop
+			mi.material_override=mat
+			mi.position=cfg[0]
+			mi.scale=cfg[1]
+			b.add_child(mi)
+	return b
+
+func start_teacher_rescue():
+	if rescue_t>0.0:return
+	rescue_t=9.5
+	fall_lie_t=5.5
+	rescue_step=-1
+	rescue_oyea_played=false
+	crouching=false
+	clear_sprint()
+	stop_houzi_run(false)
+	body.velocity=Vector3.ZERO
+	player_hp=100.0
+	if school:
+		school.life.mood=minf(100.0,school.life.mood+20.0)
+		school.director.anger=0
+		school.director.hunting=false
+		school.director.truant_sec=0.0
+	# 确保全校 6 位老师本人都在 students 列表中（绝不造分身！）
+	var need_sync=false
+	for tid in Player.TEACHERS:
+		if not npc_ids.has(tid):
+			npc_ids.append(tid)
+			need_sync=true
+	if need_sync:sync_students()
+	rescue_teachers.clear()
+	rescue_students.clear()
+	var t_idx=0
+	var cand_students=[]
+	for p in students:
+		var actor=p[0]
+		var id:int=actor.index
+		if id in Player.TEACHERS:
+			var ang=float(t_idx)*TAU/float(Player.TEACHERS.size())+0.3
+			rescue_teachers[id]=ang
+			# 若老师本人太远则从附近视野外快速冲刺进场（原处绝不留分身）
+			if actor.position.distance_to(body.position)>15.0 or absf(actor.position.y-body.position.y)>1.8:
+				actor.position=body.position+Vector3(cos(ang)*10.5,0.0,sin(ang)*10.5)
+				actor.position.y=body.position.y
+			t_idx+=1
+		else:
+			cand_students.append([actor.position.distance_to(body.position),id,actor])
+	cand_students.sort_custom(func(a,b):return a[0]<b[0])
+	# 挑离你最近的 4 位学生本人凑过来起哄“哦耶，要放假了！”
+	var pick_n=mini(4,cand_students.size())
+	for k in range(pick_n):
+		var sid:int=cand_students[k][1]
+		var sactor=cand_students[k][2]
+		var sang=float(k)*TAU/float(max(1,pick_n))+0.75
+		rescue_students[sid]=sang
+		if sactor.position.distance_to(body.position)>18.0 or absf(sactor.position.y-body.position.y)>1.8:
+			sactor.position=body.position+Vector3(cos(sang)*11.5,0.0,sin(sang)*11.5)
+			sactor.position.y=body.position.y
+	ensure_face_blood(avatar).visible=true
+	toast="从二楼摔下！老师们亲自飞奔护教资，旁边同学开始起哄放假！"
+	timer=4.0
+	if not muted and sfx_aiya:sfx_aiya.play()
+
+func update_teacher_rescue(dt:float):
+	if fall_lie_t>0.0:
+		fall_lie_t=maxf(0.0,fall_lie_t-dt)
+		if fall_lie_t<=0.0:
+			avatar.rotation.x=0.0
+			avatar.position.y=0.0
+			ensure_face_blood(avatar).visible=false
+	if rescue_t<=0.0:return
+	rescue_t=maxf(0.0,rescue_t-dt)
+	if not rescue_oyea_played and rescue_t<=7.4:
+		rescue_oyea_played=true
+		if not muted and sfx_oyea:sfx_oyea.play()
+	var step=mini(RESCUE_LINES.size()-1,int(floor((9.5-rescue_t)/1.85)))
+	if step!=rescue_step:
+		rescue_step=step
+		var ln=RESCUE_LINES[step]
+		chat.say_from(ln[0],ln[1],ln[2],2.3)
+	if rescue_t<=0.0:
+		for p in students:
+			var id:int=p[0].index
+			if rescue_teachers.has(id) or rescue_students.has(id):
+				p[5].text=Player.NAMES[id]
+				p[5].font_size=52
+				p[5].modulate=Color("fff9e8")
+				if school:school.group.nav_pos[id]=p[0].position
+		rescue_teachers.clear()
+		rescue_students.clear()
+		ensure_face_blood(avatar).visible=false
+		toast="全体老师拼死保住了教资！情绪已安抚（心情 +20，石主任怒气清零）" if school else "全体老师拼死保住了教资！情绪已安抚，请珍爱生命"
+		timer=4.0
+
 func use_restroom():
 	if not in_restroom() or wash_left>0:return
-	wash_left=2.
+	wash_stall=-1
+	if fun_mode and toilet_poop and toilet_poop.in_public_toilet(body.position):
+		wash_stall=toilet_poop.get_stall_at(body.position)
+		if wash_stall<0:
+			toast="不能在过道乱拉！请走进蹲坑隔间站到坑位上再按 E"
+			timer=2.6
+			return
+	wash_left=WASH_DURATION if fun_mode else 2.0
+	wash_dirty=fun_mode and toilet_poop!=null and toilet_poop.is_dirty_spot(body.position)
 	body.velocity=Vector3.ZERO
 	clear_sprint()
+	if fun_mode and wash_dirty and toilet_poop:
+		toilet_poop.trigger_laugh_near(body.position,muted)
+
+func pose_squat(dt):
+	var p=clampf(1.0-wash_left/WASH_DURATION,0.0,1.0)
+	var k=1.0
+	if p<0.18:k=sin((p/0.18)*PI*0.5)
+	elif p>0.82:k=sin(((1.0-p)/0.18)*PI*0.5)
+	avatar.animate(dt,0.0,false)
+	avatar.seated_dress(k>0.25)
+	avatar.position.y=-0.34*k
+	avatar.torso.rotation.x=-0.22*k
+	for arm in avatar.limbs:
+		arm[0].rotation.x=1.62*k
+		arm[0].rotation.z=arm[4]*0.14*k
+		arm[1].rotation.x=-2.02*k
+		arm[2].rotation.x=0.78*k
+		arm[2].rotation.z=-arm[4]*0.10*k
+		arm[3].rotation.x=0.92*k
 
 const BOYS=1
 const GIRLS=2
@@ -60,11 +578,13 @@ var furniture=preload("res://furniture.gd").new()
 
 func furniture_input(key):
 	if paused or map_on:return false
-	if key in [KEY_E,KEY_F]:furniture.nearby(body.position)
+	if key in [SIT_KEY,KEY_E,KEY_F]:furniture.nearby(body.position)
 	if key==KEY_F:
 		furniture.cycle()
 		return true
-	if key==KEY_E and (furniture.active or not furniture.choices.is_empty()):
+	var want_sit=(key==SIT_KEY) or (key==KEY_E and Input.is_key_pressed(KEY_CTRL))
+	if want_sit and (furniture.active or not furniture.choices.is_empty()):
+		crouching=false
 		if not furniture.active and school and school.recitation() and furniture.choices[furniture.index][1]=="坐下":
 			toast=school.title()+"期间请站立朗读"
 			timer=1.65
@@ -84,6 +604,8 @@ func door_visitor(door):
 
 func begin_school(id):
 	if id not in picker.students:return
+	fun_mode=true
+	if toilet_poop:toilet_poop.visible=true
 	senior_student=id
 	school=preload("res://school_day.gd").new(id in Player.GIRLS)
 	school.restore={"id":avatar.index,"at":body.position,"yaw":yaw,"pitch":pitch,"first":first,"evening":evening,"clean":clean,"distance":distance,"rotation":avatar.rotation}
@@ -231,6 +753,14 @@ var checked_version=false
 
 func show_home():
 	wash_left=0.
+	crouching=false
+	stop_houzi_run(false)
+	if not notice_seen and not testing:
+		home_panel=1
+		notice_wait=3.0
+	else:
+		home_panel=0
+		notice_wait=0.0
 	furniture.stand(self)
 	if school:leave_school()
 	home=true
@@ -246,17 +776,44 @@ func home_camera():
 	camera.position=Vector3(48.+.45*sin(home_time*.16),3.1,-33.)
 	camera.look_at(Vector3(36.,2.5,-42.))
 
+func handle_notice_panel(key)->bool:
+	if home_panel==0:return false
+	if key==DONATE_KEY or (key==KEY_D and home_panel==1):
+		home_panel=2
+		hud.queue_redraw()
+		return true
+	if home_panel==2 and key in [KEY_BACKSPACE,KEY_ESCAPE,CLOSE_NOTICE_KEY]:
+		home_panel=1
+		hud.queue_redraw()
+		return true
+	if home_panel==1 and key in [CLOSE_NOTICE_KEY,KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+		if notice_wait>0.0:return true
+		notice_seen=true
+		home_panel=0
+		hud.queue_redraw()
+		return true
+	return true
+
 func home_input(key):
+	if handle_notice_panel(key):return
 	match key:
-		KEY_UP,KEY_DOWN,KEY_TAB:home_choice=1-home_choice
-		KEY_1,KEY_2:home_choice=key-KEY_1
+		NOTICE_KEY,KEY_N:
+			home_panel=1
+			notice_wait=0.0
+			hud.queue_redraw()
+			return
+		KEY_UP:home_choice=(home_choice+2)%3
+		KEY_DOWN,KEY_TAB:home_choice=(home_choice+1)%3
+		KEY_1,KEY_2,KEY_3:home_choice=key-KEY_1
 		KEY_ENTER,KEY_KP_ENTER:pass
 		KEY_Q:get_tree().quit()
 		_:return
 	if key in [KEY_UP,KEY_DOWN,KEY_TAB,KEY_Q]:return
-	if home_choice==1:
+	if home_choice==2:
 		picker.open(false,true)
 	else:
+		fun_mode=(home_choice==1)
+		if toilet_poop:toilet_poop.visible=fun_mode
 		home=false
 		camera_pos()
 		menu(false)
@@ -471,16 +1028,46 @@ func _ready():
 	body.add_child(avatar)
 	add_child(camera)
 	camera.current=true
-	camera.near=.195
-	camera.far=535
+	camera.near=.30
+	camera.far=450
 	camera.fov=62
+	get_viewport().msaa_3d=Viewport.MSAA_2X if handheld else Viewport.MSAA_4X
 	for i in range(3):
 		var a=AudioStreamPlayer.new()
 		add_child(a)
 		a.stream=load("res://tone"+str(i)+".wav")
-		a.volume_db=[-13,-10,-16][i]
+		a.volume_db=[-31,-10,-16][i]
 		sounds.append(a)
 	load_stamps()
+	houzi_voice=AudioStreamPlayer.new()
+	houzi_voice.stream=load("res://assets/sfx/yier_yi.wav")
+	houzi_voice.volume_db=-10.0
+	add_child(houzi_voice)
+	sfx_aiya=AudioStreamPlayer.new()
+	sfx_aiya.stream=load("res://assets/sfx/aiya.wav")
+	sfx_aiya.volume_db=-8.0
+	add_child(sfx_aiya)
+	sfx_oyea=AudioStreamPlayer.new()
+	sfx_oyea.stream=load("res://assets/sfx/oyea.wav")
+	sfx_oyea.volume_db=-9.0
+	add_child(sfx_oyea)
+	sfx_shi_kick=AudioStreamPlayer.new()
+	sfx_shi_kick.stream=load("res://assets/sfx/shi_kick.wav")
+	sfx_shi_kick.volume_db=-8.0
+	add_child(sfx_shi_kick)
+	sfx_xh.clear()
+	for i in range(1,4):
+		var xp=AudioStreamPlayer.new()
+		xp.stream=load("res://assets/sfx/xh_%d.wav"%i)
+		xp.volume_db=-8.0
+		add_child(xp)
+		sfx_xh.append(xp)
+	toilet_poop=preload("res://toilet_poop.gd").new()
+	toilet_poop.visible=false
+	add_child(toilet_poop)
+	real_trees=preload("res://realistic_trees.gd").new()
+	add_child(real_trees)
+	real_trees.setup(trees,handheld)
 	for i in range(sites.size()):
 		var q=sites[i]
 		var p=Node3D.new()
@@ -814,13 +1401,16 @@ func daylight():
 	add_child(we)
 	add_child(sun)
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=96
+	sun.directional_shadow_max_distance=135
+	sun.shadow_blur=1.8
 	if handheld:
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance=72
+		sun.shadow_blur=1.0
 	sun.shadow_bias=.034
 	sun.shadow_normal_bias=1.13
 	sun.light_angular_distance=.55
+	land.set_shader_parameter("high_detail",0.0 if handheld else 1.0)
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var s=Shader.new()
@@ -844,14 +1434,20 @@ void sky(){
  COLOR=mix(plain,edge,cloud*.95);
 }
 """
-	var sm=ShaderMaterial.new()
-	sm.shader=s
-	env.sky.sky_material=sm
+	var pm=PanoramaSkyMaterial.new()
+	pm.energy_multiplier=0.92
+	env.sky.sky_material=pm
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled=true
 	env.fog_density=.00225
 	env.fog_sky_affect=0.0
 	set_sun()
+func load_sky_tex(path:String)->ImageTexture:
+	var img=Image.new()
+	var buf=FileAccess.get_file_as_bytes(path)
+	if not buf.is_empty() and img.load_png_from_buffer(buf)==OK:
+		return ImageTexture.create_from_image(img)
+	return null
 func set_sun():
 	sun.rotation_degrees=Vector3(-22 if evening else -48,55 if evening else -36,0)
 	sun.light_color=Color("ffb873" if evening else "fff0d8")
@@ -861,9 +1457,8 @@ func set_sun():
 	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
 	env.fog_light_color=Color("ffd6ae" if evening else "c4def3")
 	var m=env.sky.sky_material
-	m.set_shader_parameter("high",Color("585999" if evening else "197ad1"))
-	m.set_shader_parameter("low",Color("ffc79d" if evening else "c4eafb"))
-	m.set_shader_parameter("puff",Color("ffdfbc" if evening else "fffdf5"))
+	m.panorama=load_sky_tex("res://assets/sky/sunset_sky.png" if evening else "res://assets/sky/day_sky.png")
+	m.energy_multiplier=1.0
 # Indexed by the saved player ID, independently of display order.
 # Each person has a fixed route, so filtering never moves anyone else.
 const ROUTES=[
@@ -874,7 +1469,7 @@ const ROUTES=[
 	["运动场",-164,-76,-164,-24],
 	["办公楼东侧",28,99,31,73],
 	["办公楼北侧",6,36,38,36],
-	["求真楼前",-64,88.9,-64,72.3],
+	["腾飞楼前",-14,12.5,8,12.5],
 	["西餐厅前",-82,-14,-104,-14],
 	["篮球场南侧",-87,-61,-72,-61],
 	["腾飞楼西侧",-42,11,-12,11],
@@ -895,7 +1490,8 @@ const ROUTES=[
 	["揽月楼前",10,39,34,39],
 	["腾飞楼前",3,9,27,9],
 	["揽月楼前",-36,38,-11,38],
-	["教学区",60,15,60,32]
+	["教学区",60,15,60,32],
+	["运动场",-156,-72,-156,-24]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
@@ -938,6 +1534,7 @@ func load_roster():
 	for id in saved:
 		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id):return
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
+	if not valid.has(WANG_ID):valid.append(WANG_ID)
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
 	if previous and valid.size()==17 and not valid.has(17):return
@@ -1083,6 +1680,7 @@ func clear_sprint():
 	sprinting=false
 
 func travel(i):
+	stop_houzi_run(false)
 	furniture.stand(self)
 	clear_sprint()
 	var p=sites[i] if i<sites.size() else lookouts[i-sites.size()]
@@ -1233,7 +1831,7 @@ func _input(e):
 	if e is InputEventMouseMotion:
 		if home and not picker.visible:
 			var hover=hud.button_key(e.position)
-			if hover in [KEY_1,KEY_2]:home_choice=hover-KEY_1
+			if hover in [KEY_1,KEY_2,KEY_3]:home_choice=hover-KEY_1
 			return
 		if mouse_captured():
 			var sens=LOOK_SENS*mouse_sens
@@ -1247,7 +1845,11 @@ func _input(e):
 			set_sensitivity(Overlay.sens_at(e.position.x))
 		return
 	if e is InputEventMouseButton and mouse_captured():
-		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:use_restroom()
+		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			if in_restroom():use_restroom()
+			else:do_punch(-1)
+		elif e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+			do_punch(1)
 		if e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_UP:distance=clampf(distance-.42,3.2,8.4)
 		elif e.pressed and e.button_index==MOUSE_BUTTON_WHEEL_DOWN:distance=clampf(distance+.42,3.2,8.4)
 		return
@@ -1273,13 +1875,36 @@ func handle_action(e):
 	if home:
 		home_input(key)
 		return
+	if home_panel!=0:
+		handle_notice_panel(key)
+		return
+	if paused and not map_on and key==NOTICE_KEY:
+		home_panel=1
+		notice_wait=0.0
+		hud.queue_redraw()
+		return
 	if school and school.life.home_seconds>0:return
 	if paused and not map_on and key==KEY_HOME:
 		show_home()
 		return
 	if wash_left>0 and key not in [KEY_ESCAPE,KEY_H]:return
+	if key==SIT_KEY or (key==KEY_E and Input.is_key_pressed(KEY_CTRL) and (furniture.active or not furniture.choices.is_empty())):
+		if furniture_input(SIT_KEY):return
 	if key==KEY_E and in_restroom():
 		use_restroom()
+		return
+	if key==KEY_E and (houzi_run or in_playground()):
+		toggle_houzi_run()
+		return
+	if key==KEY_E and chat.talk_nearest(Player.TEACHERS,school.title() if school else "",not fun_mode):
+		sound(1)
+		return
+	if key==KEY_CTRL and not paused and not map_on and not home:
+		if not Input.is_key_pressed(KEY_E):
+			toggle_crouch()
+		return
+	if key==KEY_J and not paused and not map_on and not home:
+		do_punch(0)
 		return
 	if school and school.life.input(self,key):return
 	if school and not paused:
@@ -1372,12 +1997,38 @@ func _physics_process(dt):
 	if testing and not simulate:return
 	if wash_left>0:
 		wash_left=maxf(0.,wash_left-dt)
-		if wash_left<=0:
-			toast="已如厕，洗好了手"
-			timer=2.
+		if fun_mode and toilet_poop:toilet_poop.update(dt,body.position,muted)
+		if wash_left>0:
+			if fun_mode:
+				pose_squat(dt)
+				camera_pos()
+		else:
+			avatar.position.y=0.0
+			avatar.torso.rotation.x=0.0
+			avatar.animate(0.0,0.0,false)
+			if fun_mode and toilet_poop and wash_stall>=0:
+				toilet_poop.spawn_fresh_poop(wash_stall)
+			if school:
+				school.life.fatigue=maxf(0.0,school.life.fatigue-1.0)
+				if wash_dirty:
+					school.life.mood=maxf(0.0,school.life.mood-1.0)
+					toast="太臭了……心情 -1，疲劳 -1（坑里又多了一坨！）"
+				else:
+					school.life.mood=minf(100.0,school.life.mood+1.0)
+					toast="干净舒畅！心情 +1，疲劳 -1（坑里多了一坨！）"
+			elif fun_mode:
+				toast="太臭了……坑里又多了一坨！" if wash_dirty else "已如厕，坑里多了一坨！"
+			else:
+				toast="已如厕，洗好了手"
+			wash_dirty=false
+			wash_stall=-1
+			timer=2.6
+			camera_pos()
 		return
+	if fun_mode and toilet_poop:toilet_poop.update(dt,body.position,muted)
 	elapsed+=dt
 	land.set_shader_parameter("campus_time",elapsed)
+	if real_trees:real_trees.update(elapsed)
 	front_gate.advance(dt,body.position)
 	east_gate.advance(dt,body.position)
 	for door in office_doors:door.advance(dt,door_visitor(door))
@@ -1413,8 +2064,29 @@ func _physics_process(dt):
 	var axis=Vector3(pressed(KEY_D)-pressed(KEY_A),0,pressed(KEY_S)-pressed(KEY_W)).normalized()
 	if stick.length()>.1:axis=Vector3(stick.x,0,stick.y).normalized()
 	if testing:axis=test_axis
+	if fall_lie_t>0.0:
+		axis=Vector3.ZERO
+	elif houzi_run and axis.length()<.05:
+		axis=Vector3(0,0,-1)
 	var v=axis.rotated(Vector3.UP,yaw)
-	var speed=8.55 if testing or stick.length()>.86 or pressed(KEY_SHIFT)>0 or (sprinting and axis.z<0) else 4.48
+	var speed=2.45 if crouching else (7.6 if houzi_run else (8.55 if testing or stick.length()>.86 or pressed(KEY_SHIFT)>0 or (sprinting and axis.z<0) else 4.48))
+	if shi_kick_t>0.0:
+		shi_kick_t=maxf(0.0,shi_kick_t-dt)
+		var kt=1.0-shi_kick_t/0.95
+		var lift=sin(PI*kt)
+		if shi_kicker:
+			shi_kicker.position.y=body.position.y+0.42*lift
+			shi_kicker.torso.rotation.x=0.24*lift
+			shi_kicker.limbs[0][0].rotation.x=1.55*lift
+			shi_kicker.limbs[1][1].rotation.x=-1.25*lift
+			if shi_kick_t<=0.0:
+				shi_kicker.torso.rotation.x=0.0
+				shi_kicker.position.y=body.position.y
+				shi_kicker=null
+		if kt>0.35 and kt<0.65:
+			body.velocity.x=shi_kick_dir.x*6.8
+			body.velocity.z=shi_kick_dir.z*6.8
+			v=Vector3.ZERO
 	if school and school.life.fatigue>=80:
 		clear_sprint()
 		speed=2.1
@@ -1427,6 +2099,18 @@ func _physics_process(dt):
 	body.velocity.y=max(-24.,body.velocity.y-21*dt)
 	var before=body.position
 	body.move_and_slide()
+	# NPC 实体碰撞阻挡：不能穿过同学身体，必须从旁边绕过去
+	if not testing and not furniture.active:
+		for p in students:
+			var actor=p[0]
+			if not actor.visible:continue
+			if absf(body.position.y-actor.position.y)>1.6:continue
+			var sep=Vector2(body.position.x-actor.position.x,body.position.z-actor.position.z)
+			var d=sep.length()
+			if d<0.76:
+				var push=sep/d if d>0.001 else Vector2(1.0,0.0)
+				var delta_v=push*(0.76-d)
+				body.move_and_collide(Vector3(delta_v.x,0.0,delta_v.y))
 	# Also protect open dorm wash areas and recently opened doors after a cast change.
 	var restriction=required_group(body.position)
 	if restriction!=0 and restriction!=group:
@@ -1458,8 +2142,62 @@ func _physics_process(dt):
 	if school and (school.food.donor>=0 or school.life.visit>0) and v.length()<.01:
 		var dir=school.food.approach if school.food.donor>=0 else school.life.visit_dir
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-dir.x,-dir.z),dt*9)
-	if v.length()>.01:avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
+	if first:
+		avatar.rotation.y=yaw
+	elif v.length()>.01:
+		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
+	crouch_blend=move_toward(crouch_blend,1.0 if crouching else 0.0,dt*7.5)
+	avatar.position.y=0.0
+	avatar.rotation.x=0.0
+	avatar.torso.rotation=Vector3.ZERO
 	avatar.animate(dt,move,not body.is_on_floor())
+	if fall_lie_t>0.0:
+		# 从二楼摔落后仰面躺地一会儿（脸上带卡通血迹）
+		avatar.rotation.x=-PI*0.5
+		avatar.position.y=0.22
+		for arm in avatar.limbs:
+			arm[2].rotation.z=arm[4]*0.55
+			arm[3].rotation.x=0.3
+	elif crouching:
+		apply_crouch_pose(avatar,move)
+	if punch_t>0.0:
+		punch_t=maxf(0.0,punch_t-dt)
+		apply_punch_pose(avatar)
+	if player_hurt_t>0.0:player_hurt_t=maxf(0.0,player_hurt_t-dt)
+	if cam_shake>0.0:cam_shake=maxf(0.0,cam_shake-dt*0.7)
+	if target_npc_ttl>0.0:target_npc_ttl=maxf(0.0,target_npc_ttl-dt)
+	if regen_delay>0.0:regen_delay=maxf(0.0,regen_delay-dt)
+	elif player_hp<100.0:player_hp=minf(100.0,player_hp+dt*6.0)
+	update_hit_fx(dt)
+	update_teacher_rescue(dt)
+	# 监测是否从教学楼二楼及以上（>= 3.25m）跳落到地面（落差 >= 2.75m）
+	if not body.is_on_floor():
+		if was_on_floor:air_peak_y=body.position.y
+		else:air_peak_y=maxf(air_peak_y,body.position.y)
+		was_on_floor=false
+	else:
+		if fun_mode and not was_on_floor and not testing and not furniture.active:
+			if air_peak_y>=3.25 and (air_peak_y-body.position.y)>=2.75:
+				start_teacher_rescue()
+		air_peak_y=body.position.y
+		was_on_floor=true
+	var look_fwd=Vector3(-sin(yaw),0.0,-cos(yaw))
+	chat.update(dt,body.position,students,Player.NAMES,Player.TEACHERS,houzi_run,HOUZI_ID,look_fwd,school.title() if school else "",not fun_mode)
+	if houzi_run:
+		if not in_playground():
+			stop_houzi_run(true)
+		else:
+			houzi_dist+=move*dt
+			houzi_chant_t+=dt
+			var beat=int(floor(houzi_chant_t/1.15))
+			houzi_chant=["一二一！","一二一！","一二一！","一二一，跟上！"][beat%4]
+			if beat!=houzi_last_beat:
+				houzi_last_beat=beat
+				if not muted and houzi_voice:
+					houzi_voice.pitch_scale=randf_range(0.96,1.06)
+					houzi_voice.play()
+			if move>1.0:
+				apply_run_arms(avatar,elapsed)
 	if school:school.pose(avatar)
 	foot+=move*dt
 	if foot>1.65 and body.is_on_floor():
@@ -1478,13 +2216,19 @@ func camera_pos():
 		var query=PhysicsRayQueryParameters3D.create(focus,focus+dir*(l+.18),1)
 		var result=get_world_3d().direct_space_state.intersect_ray(query)
 		if not result.is_empty():l=max(.08,focus.distance_to(result.position)-.42)
-	avatar.visible=not first and l>2.95
-	if not avatar.visible:
-		camera.position=body.position+Vector3.UP*1.58
+	avatar.visible=(fall_lie_t>0.0) or (not first and l>2.95)
+	if fall_lie_t>0.0:
+		var lie_dir=Basis.from_euler(Vector3(-0.48,yaw,0)).z
+		camera.position=body.position+Vector3(0,1.2,0)+lie_dir*4.2
+		camera.look_at(body.position+Vector3(0,0.45,0))
+	elif not avatar.visible:
+		camera.position=body.position+Vector3.UP*lerpf(1.58,1.10,crouch_blend)
 		camera.rotation=Vector3(pitch,yaw,0)
 	else:
 		camera.position=focus+dir*l
 		camera.rotation=Vector3(pitch+.088-min(.16,max(0.,5.35-l)*.058),yaw,0)
+	if cam_shake>0.0:
+		camera.position+=Vector3(randf_range(-1,1),randf_range(-1,1),randf_range(-1,1))*cam_shake*0.65
 func tune_resolution(dt):
 	if paused or map_on or picker.visible:return
 	perf_time+=dt
@@ -1509,6 +2253,7 @@ func _process(dt):
 	if home:
 		if not picker.visible:
 			home_time+=dt
+			if notice_wait>0.0:notice_wait=maxf(0.0,notice_wait-dt)
 			home_camera()
 			hud.queue_redraw()
 		return
@@ -1540,11 +2285,200 @@ func _process(dt):
 			p.position.y=1.28+.12*sin(3*elapsed+i)
 			p.rotation.y=elapsed*1.77
 		for p in students:
-			var t=fposmod(elapsed*1.43+p[4],2*p[3])
-			var back=t>=p[3]
-			var ratio=1-abs(1-t/p[3])
-			p[0].position=p[1].lerp(p[2],ratio)
-			var d=p[1]-p[2] if back else p[2]-p[1]
+			if shi_kick_t>0.0 and p[0]==shi_kicker:
+				p[0].visible=true
+				p[5].visible=not clean
+				continue
+			if rescue_t>0.0 and rescue_teachers.has(p[0].index):
+				# 老师本人亲自狂奔围住安抚（绝无分身！）
+				var ang:float=rescue_teachers[p[0].index]
+				var tp=body.position+Vector3(cos(ang)*1.95,0.0,sin(ang)*1.95)
+				var diff=tp-p[0].position
+				diff.y=0.0
+				var d=diff.length()
+				p[0].visible=true
+				p[0].rotation.x=0.0
+				if d>0.18:
+					p[0].position+=diff.normalized()*minf(d,8.0*dt)
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-diff.x,-diff.z),minf(1.0,dt*12.0))
+					p[0].animate(dt,7.8,false)
+				else:
+					var lv=body.position-p[0].position
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-lv.x,-lv.z),minf(1.0,dt*10.0))
+					p[0].animate(dt,0.0,false)
+					var wv=sin(elapsed*9.5+ang)*0.32
+					for arm in p[0].limbs:
+						arm[2].rotation.x=1.55+wv*arm[4]
+						arm[2].rotation.z=-arm[4]*0.25
+						arm[3].rotation.x=0.45
+				p[0].position.y=body.position.y
+				p[5].text=Player.NAMES[p[0].index]+"：哎呀，别想不开！"
+				p[5].font_size=26
+				p[5].modulate=Color("ffe074")
+				p[5].visible=not clean
+				continue
+			if rescue_t>0.0 and rescue_students.has(p[0].index):
+				# 周围学生本人凑过来外圈起哄：“哦耶，要放假了！”
+				var sang:float=rescue_students[p[0].index]
+				var sp=body.position+Vector3(cos(sang)*3.45,0.0,sin(sang)*3.45)
+				var sdiff=sp-p[0].position
+				sdiff.y=0.0
+				var sd=sdiff.length()
+				p[0].visible=true
+				p[0].rotation.x=0.0
+				if sd>0.22:
+					p[0].position+=sdiff.normalized()*minf(sd,6.8*dt)
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-sdiff.x,-sdiff.z),minf(1.0,dt*10.0))
+					p[0].animate(dt,6.5,false)
+					p[0].position.y=body.position.y
+				else:
+					var slv=body.position-p[0].position
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-slv.x,-slv.z),minf(1.0,dt*10.0))
+					p[0].animate(dt,0.0,false)
+					# 欢呼跳跃 + 双手高举
+					p[0].position.y=body.position.y+absf(sin(elapsed*7.0+sang))*0.24
+					for arm in p[0].limbs:
+						arm[2].rotation.x=2.65+sin(elapsed*11.0+sang)*0.18
+						arm[2].rotation.z=-arm[4]*0.22
+						arm[3].rotation.x=0.22
+				p[5].text="哦耶，要放假了！"
+				p[5].font_size=26
+				p[5].modulate=Color("8ff2a2")
+				p[5].visible=not clean
+				continue
+			if houzi_run and p[0].index in [HOUZI_ID,WANG_ID]:
+				p[0].visible=true
+				var is_wang:bool=(p[0].index==WANG_ID)
+				var back_dir=Vector3(sin(avatar.rotation.y),0.0,cos(avatar.rotation.y)).normalized()
+				# 王九日跑在玩家正前方 1.75m 领跑喊口号，猴子跑在玩家正后方 1.45m 紧跟不喊口号
+				var target_pos=body.position+(-back_dir*1.75 if is_wang else back_dir*1.45)
+				target_pos.y=body.position.y
+				var diff=target_pos-p[0].position
+				diff.y=0.0
+				var dist=diff.length()
+				var step=minf(dist,11.5*dt)
+				if dist>0.06:
+					p[0].position+=diff.normalized()*step
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-diff.x,-diff.z),minf(1.0,dt*10.0))
+				else:
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,avatar.rotation.y,minf(1.0,dt*10.0))
+				p[0].position.y=body.position.y
+				var h_speed=maxf(Vector2(body.velocity.x,body.velocity.z).length(),step/maxf(dt,0.001))
+				p[0].animate(dt,h_speed,false)
+				if h_speed>1.0:
+					apply_run_arms(p[0],elapsed+(0.12 if is_wang else 0.28))
+				if is_wang:
+					p[5].text="张旭："+houzi_chant
+					p[5].font_size=26
+					p[5].modulate=Color("ffe074")
+				else:
+					p[5].text=Player.NAMES[HOUZI_ID]
+					p[5].font_size=40
+					p[5].modulate=Color("fff9e8")
+				p[5].visible=not clean
+				continue
+			if npc_flee.has(p[0].index):
+				var fd:Dictionary=npc_flee[p[0].index]
+				fd["t"]=maxf(0.0,float(fd["t"])-dt)
+				var fdir:Vector3=fd["dir"]
+				p[0].position+=fdir*6.6*dt
+				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdir.x,-fdir.z),minf(1.0,dt*10.0))
+				p[0].rotation.x=0.0
+				p[0].animate(dt,6.8,false)
+				# 哭着逃跑时高举双手挥舞 + 流泪泪珠下落动画
+				for arm in p[0].limbs:
+					arm[2].rotation.x=1.95+sin(elapsed*16.0)*arm[4]*0.35
+					arm[3].rotation.x=0.45
+				var tears=ensure_tears(p[0])
+				tears.visible=true
+				for ti in range(tears.get_child_count()):
+					var drop=tears.get_child(ti)
+					var cycle=fposmod(elapsed*2.6+float(ti)*0.45,1.0)
+					drop.position.y=1.45-cycle*0.24
+				p[0].visible=p[0].position.distance_to(body.position)<88
+				p[5].visible=not clean and p[0].visible
+				if float(fd["t"])<=0.0:
+					tears.visible=false
+					npc_flee.erase(p[0].index)
+				continue
+			if npc_taunt.has(p[0].index):
+				# 小黄专属欠揍挑衅动作：双手叉腰/摇晃挺胸，越打越爽！
+				var td:Dictionary=npc_taunt[p[0].index]
+				td["t"]=maxf(0.0,float(td["t"])-dt)
+				var lp=body.position-p[0].position
+				lp.y=0.0
+				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-lp.x,-lp.z),minf(1.0,dt*12.0))
+				p[0].animate(dt,0.0,false)
+				var wig=sin(elapsed*11.0)
+				p[0].torso.rotation.z=wig*0.18
+				p[0].torso.rotation.x=0.14
+				for arm in p[0].limbs:
+					arm[2].rotation.x=0.35
+					arm[2].rotation.z=arm[4]*(0.55+wig*0.12)
+					arm[3].rotation.x=1.45
+				p[0].visible=true
+				p[5].visible=not clean
+				if float(td["t"])<=0.0:
+					p[0].torso.rotation=Vector3.ZERO
+					npc_taunt.erase(p[0].index)
+				continue
+			if npc_counter.has(p[0].index):
+				var cd:Dictionary=npc_counter[p[0].index]
+				cd["t"]=maxf(0.0,float(cd["t"])-dt)
+				var look_p=body.position-p[0].position
+				look_p.y=0.0
+				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-look_p.x,-look_p.z),minf(1.0,dt*14.0))
+				p[0].animate(dt,0.0,false)
+				var cp=clampf(1.0-float(cd["t"])/0.52,0.0,1.0)
+				var th=sin(cp*PI)
+				p[0].torso.rotation.y=-0.45*th
+				for arm in p[0].limbs:
+					if arm[4]>0:
+						arm[2].rotation.x=1.50*th
+						arm[2].rotation.z=0.32-0.75*th
+						arm[3].rotation.x=1.10*th
+				if not bool(cd["hit_done"]) and cp>=0.45:
+					cd["hit_done"]=true
+					if look_p.length()<2.5:
+						var kdir=look_p.normalized() if look_p.length()>0.05 else Vector3.FORWARD
+						damage_player(15.0,kdir)
+						spawn_hit_fx(body.position+Vector3(0,1.15,0),false)
+						sound(0)
+				p[0].visible=true
+				p[5].visible=not clean
+				if float(cd["t"])<=0.0:
+					p[0].torso.rotation.y=0.0
+					npc_counter.erase(p[0].index)
+				continue
+			if npc_recoil.has(p[0].index):
+				var rd:Dictionary=npc_recoil[p[0].index]
+				rd["t"]=maxf(0.0,float(rd["t"])-dt)
+				var rdir:Vector3=rd["dir"]
+				p[0].position+=rdir*2.2*dt
+				var look_back=body.position-p[0].position
+				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-look_back.x,-look_back.z),minf(1.0,dt*12.0))
+				p[0].animate(dt,0.0,false)
+				# 被打反制动作：双手抬起格挡推拒
+				for arm in p[0].limbs:
+					arm[2].rotation.x=1.28
+					arm[3].rotation.x=0.95
+				p[0].visible=true
+				p[5].visible=not clean
+				if float(rd["t"])<=0.0:
+					npc_recoil.erase(p[0].index)
+				continue
+			if chat.is_talking_with(p[0].index):
+				# 对话时 NPC 停下来转头面向玩家说话
+				var look_v=body.position-p[0].position
+				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-look_v.x,-look_v.z),minf(1.0,dt*8.0))
+				p[0].rotation.x=0.0
+				p[0].animate(dt,0.0,false)
+				p[0].visible=true
+				p[5].visible=not clean
+				continue
+			var sampled=chat.advance_route(p[0].index,dt,p[4],p[1],p[2],p[3])
+			p[0].position=sampled[0]
+			var d:Vector3=sampled[1]
 			p[0].rotation.y=atan2(-d.x,-d.z)
 			if school and p[0].index in Player.SUBJECTS:
 				if p[0].index==27 and school.life.visit>0:
@@ -1570,7 +2504,7 @@ func _process(dt):
 						p[0].torso.rotation.x=-.29*reach
 						p[0].limbs[0][2].rotation.x=1.42*reach
 						p[0].limbs[0][3].rotation.x=.36*reach
-			p[0].visible=p[0].position.distance_to(body.position)>(.65 if on_duty else .88) and p[0].position.distance_to(body.position)<88
+			p[0].visible=p[0].position.distance_to(body.position)<88
 			if p[0].visible:
 				if not school:
 					p[0].rotation.x=0.
