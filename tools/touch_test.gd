@@ -18,14 +18,21 @@ func test():
 	root.get_texture().get_image().save_png("user://touch-test.png")
 	game.checked_version=true
 	var home_ok=game.home and game.paused
-	touch(0,240,490,true)
-	touch(0,240,490,false)
-	home_ok=home_ok and game.picker.senior and game.picker.visible and game.picker.page.size()==23
+	if game.home_panel==1:
+		while game.notice_wait>0:await process_frame
+		touch(0,661,578,true)
+		touch(0,661,578,false)
+	touch(0,240,522,true)
+	touch(0,240,522,false)
+	home_ok=home_ok and game.picker.senior and game.picker.visible and game.picker.page.size()==24
+	var card=game.picker.slot(29).get_center()
+	touch(0,card.x,card.y,true)
+	touch(0,card.x,card.y,false)
 	touch(0,740,570,true)
 	touch(0,740,570,false)
 	touch(0,480,370,true)
 	touch(0,480,370,false)
-	home_ok=home_ok and not game.home and not game.paused and game.school!=null and game.school.grade==8
+	home_ok=home_ok and not game.home and not game.paused and game.school!=null and game.school.grade==8 and game.avatar.index==29
 	print("HOME TOUCH ",home_ok)
 	var before=game.body.position.z
 	touch(0,377,423,true)
