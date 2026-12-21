@@ -125,25 +125,8 @@ def building(x,z,w,d,l,name='',c=brick,story=3.6):
   sign(x,4.19,Z+2.29,name,.82,cream)
 trees=[]
 def tree(x,z,h=7,pink=False,willow=False,lift=0):
- trees.append([x,z])
- t=h*.58+lift;v=h*.32
- col=pick(['67a84c','52994e','74ad50','4d9553','41845a']) if not pink else pick(['ffbaba','ffcfcc','ffadc0'])
- pipe((x,0,z),(x,t,z),.23,'805642',.13,7);hit(x,1.3,z,.4,2.6,.4)
- for i in range(4):
-  a=i*tau/3+rand(-.3,.3)
-  X=x+cos(a)*v*.63;Z=z+sin(a)*v*.63
-  if i==3:X=x;Z=z
-  y=t+(v*.87 if i==3 else rand(-.12,.3)*v)
-  pipe((x,t*.53,z),(X,y,Z),.13,'835742',.065,5)
-  orb(X,y,Z,v*.84,v*.83,v*.84,col,8,5,.14)
-  for j in range(5):
-   theta=j*tau/5+a
-   size=v*rand(.24,.49)
-   orb(X+cos(theta)*v*.68,y+rand(-.34,.36)*v,Z+sin(theta)*v*.68,size,size*.91,size,tint(col,rand(.93,1.19)),6,4,.15)
- if willow:
-  for i in range(36):
-   a=i*tau/36;X=x+cos(a)*v*1.1;Z=z+sin(a)*v*1.1
-   pipe((X,t+.4,Z),(X+.18,rand(.9,3.2),Z),.21,pick(['80af48','91be50','68a644']),.035,5)
+ trees.append([round(x,2),round(z,2),round(h,2),1 if pink else 0,1 if willow else 0,round(lift,2)])
+ hit(x,1.3,z,.4,2.6,.4)
 def hedge(x,z,w,d):
  box(x,.36,z,w,.69,d,'478157',True)
  for i in range(ceil(max(w,d)/1.6)):
@@ -2971,6 +2954,112 @@ for z in range(-113,38,8):
  if z%3==0 and abs(z+43)>22:lamp(-111,z);bench(-113,z)
 for x,z in [(-39,17),(37,17),(-42,-18),(45,-18),(-64,93),(76,-15)]:
  bench(x,z);lamp(x+2,z)
+
+# 博闻楼西侧空地三个校园户外健身器材（太极揉推器、三位扭腰器、双位太空漫步机）
+def fitness_equipment():
+ blue='2b6ea8';yel='f2b824';dark='3a4550'
+ # 1. 太极揉推器（双手各抓一只圆转盘，位于 x=-32.2, z=-35.5）
+ x,z=-32.2,-35.5
+ pad(x,z,1.7,1.4,'c5baa8',.035)
+ pole(x,0,z,1.42,.065,blue);pole(x,0,z,.14,.16,dark)
+ box(x,1.32,z,.10,.10,1.08,blue)
+ for s in (-1,1):
+  wz=z+s*.42
+  pipe((x-.18,1.32,wz),(x-.04,1.32,wz),.28,yel,.28,16)
+  pipe((x-.20,1.32,wz),(x-.17,1.32,wz),.07,blue,.07,10)
+  pipe((x-.27,1.48,wz),(x-.18,1.48,wz),.032,dark,.032,8)
+ hit(x,.75,z,.7,1.5,1.3)
+
+ # 2. 三位扭腰器（站上圆形小转盘扭腰，位于 x=-32.2, z=-40.5）
+ x,z=-32.2,-40.5
+ pad(x,z,2.1,2.1,'c5baa8',.035)
+ pole(x,0,z,1.25,.075,blue);pole(x,0,z,.14,.18,dark)
+ for k in range(3):
+  a=k*tau/3+.3
+  dx=cos(a);dz=sin(a)
+  px=x+dx*.62;pz=z+dz*.62
+  pipe((x,.12,z),(px,.12,pz),.045,blue)
+  pole(px,0,pz,.20,.055,dark)
+  pipe((px,.20,pz),(px,.26,pz),.26,yel,.26,14)
+  pipe((x,1.08,z),(x+dx*.48,1.08,z+dz*.48),.034,blue)
+  pipe((x+dx*.48,1.08,z+dz*.48),(x+dx*.48,1.22,z+dz*.48),.032,yel)
+  box(x+dx*.48,1.22,z+dz*.48,.34 if abs(dz)>.5 else .06,.05,.06 if abs(dz)>.5 else .34,yel)
+ hit(x,.65,z,1.6,1.3,1.6)
+
+ # 3. 双位太空漫步机（站上去像滑冰一样前后滑摆，位于 x=-32.2, z=-45.5）
+ x,z=-32.2,-45.5
+ pad(x,z,1.9,2.2,'c5baa8',.035)
+ for s in (-1,1):
+  pole(x,0,z+s*.72,1.92,.06,blue)
+  pole(x,0,z+s*.72,.14,.15,dark)
+ box(x,1.90,z,.12,.11,1.56,blue)
+ box(x-.38,1.12,z,.07,.07,1.46,yel)
+ for s in (-1,1):
+  pipe((x,1.12,z+s*.72),(x-.38,1.12,z+s*.72),.035,blue)
+ for s in (-1,1):
+  sz=z+s*.36
+  for foot in (-1,1):
+   fz=sz+foot*.14
+   pipe((x,1.88,fz),(x+.04,.28,fz),.028,yel)
+   box(x+.04,.24,fz,.34,.06,.14,dark)
+ hit(x,.95,z,.9,1.9,1.7)
+
+fitness_equipment()
+
+# 运动场西北围墙外高大黄色塔式起重机（一竖一横经典桁架结构）
+def tower_crane(x,z,H=50,arm=38,back=13,ang=-.32):
+ yw='eab308';yd='c99304';dk='333b42';cab='e6ecf0';gl='4a7c9b'
+ ca=cos(ang);sa=sin(ang)
+ def P(u,y,v):return (x+u*ca-v*sa,y,z+u*sa+v*ca)
+ # 1. 一竖：镂空黄色桁架主塔身（4根角柱 + 每3.2m横梁斜撑）
+ w=1.15
+ for sx in (-w,w):
+  for sz in (-w,w):
+   pipe(P(sx,0,sz),P(sx,H,sz),.14,yw,None,6)
+ steps=int(H/3.2)
+ for k in range(steps):
+  y0=k*3.2;y1=(k+1)*3.2
+  corners=[(-w,-w),(w,-w),(w,w),(-w,w)]
+  for i in range(4):
+   a=corners[i];b=corners[(i+1)%4]
+   pipe(P(a[0],y1,a[1]),P(b[0],y1,b[1]),.075,yw,None,4)
+   if k%2==0:
+    pipe(P(a[0],y0,a[1]),P(b[0],y1,b[1]),.06,yd,None,4)
+   else:
+    pipe(P(b[0],y0,b[1]),P(a[0],y1,a[1]),.06,yd,None,4)
+ # 2. 顶部驾驶室与尖顶塔帽
+ box(*P(0,H+1.2,1.65),2.1,2.4,1.9,cab)
+ box(*P(0,H+1.35,2.62),1.7,1.45,.08,gl)
+ top=P(0,H+9.5,0)
+ for sx in (-w,w):
+  for sz in (-w,w):
+   pipe(P(sx,H,sz),top,.11,yw,None,5)
+ # 3. 一横：长水平黄色桁架起重臂 + 后平衡臂与混凝土配重块
+ ay=H+1.6;ah=2.2;aw=0.95
+ for side in (-aw,aw):
+  pipe(P(-back,ay,side),P(arm,ay,side),.11,yw,None,5)
+ pipe(P(-back,ay+ah,0),P(arm,ay+ah,0),.12,yw,None,5)
+ for u in range(-int(back),int(arm),3):
+  for side in (-aw,aw):
+   pipe(P(u,ay,side),P(u,ay+ah,0),.06,yd,None,4)
+   pipe(P(u,ay,side),P(u+3,ay+ah,0),.055,yw,None,4)
+  pipe(P(u,ay,-aw),P(u,ay,aw),.06,yw,None,4)
+ # 斜拉钢索
+ pipe(top,P(arm*.62,ay+ah,0),.055,dk,None,4)
+ pipe(top,P(-back*.85,ay+ah,0),.055,dk,None,4)
+ # 后方混凝土配重块
+ box(*P(-back+2.2,ay+1.0,0),4.2,2.4,2.2,'9ca3af')
+ # 吊车小车 + 垂下钢丝绳 + 醒目黄黑大吊钩
+ hu=arm*.72
+ box(*P(hu,ay-.25,0),1.8,.45,2.0,dk)
+ for off in (-.22,.22):
+  pipe(P(hu,ay-.4,off),P(hu,ay-15.5,off),.035,dk,None,4)
+ box(*P(hu,ay-16.2,0),.75,1.25,.55,yw)
+ box(*P(hu,ay-16.2,0),.78,.32,.58,dk)
+ pipe(P(hu,ay-16.8,0),P(hu,ay-18.0,0),.12,dk,None,5)
+
+tower_crane(-236,-126,H=52,arm=40,back=14,ang=-.28)
+
 # Surrounding city skyline
 for i in range(56):
  x=rand(-280,220);z=rand(-253,-171) if i%2 else rand(179,260)

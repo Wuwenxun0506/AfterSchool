@@ -112,17 +112,14 @@ func player(g,dt):
 		g.camera.position=chair+Vector3(-1.38,1.96,-1.52)
 		g.camera.look_at(chair+Vector3(0,.89,-.25))
 
-func cafeteria(a,d,dt):
-	var i=numbers[a.index]
+func cafeteria_target(id:int,d)->Array:
+	var i=numbers[id]
 	var c=counters[(i*7+d.day+d.slot)%counters.size()]
 	var y=c[1]
 	var t=d.minute-d.periods[d.slot][0]
 	if t<2.+i%5:
-		a.position=Vector3(c[0],y,c[2])+ (Vector3.BACK if c[4] else Vector3.RIGHT)*.85
-		a.rotation.y=-PI/2 if c[4] else 0.
-		a.animate(dt,0.,false)
-		a.limbs[1][2].rotation.x=.78
-		return
+		var qpos=Vector3(c[0],y,c[2])+(Vector3.BACK if c[4] else Vector3.RIGHT)*.85
+		return [qpos,-PI/2 if c[4] else 0.,false,c[3]]
 	var row=floori(i/3.)
 	var seat=Vector3(0,y,0)
 	if c[4]:
@@ -131,7 +128,17 @@ func cafeteria(a,d,dt):
 	else:
 		seat.x=(-92. if row<4 else -74.)+((i%3)-1)*.87
 		seat.z=-27.65-(3+row%4)*3.44+.74
-	eat(a,seat,dt,c[3])
+	return [seat,0.,true,c[3]]
+
+func cafeteria(a,d,dt):
+	var info=cafeteria_target(a.index,d)
+	if not info[2]:
+		a.position=info[0]
+		a.rotation.y=info[1]
+		a.animate(dt,0.,false)
+		a.limbs[1][2].rotation.x=.78
+		return
+	eat(a,info[0],dt,info[3])
 
 func find_helper(g):
 	var ids=[]

@@ -81,18 +81,52 @@ func destination(pt):
 	for i in range(game.sites.size()):
 		if Rect2(922,110+35*i,272,34).has_point(pt) or pos(i).distance_to(pt)<=13:return i
 	return -1
-const MODES=[Rect2(86,322,400,100),Rect2(86,442,400,100)]
-const QUIT_HOME=Rect2(84,622,124,52)
+const MODES=[Rect2(86,286,410,84),Rect2(86,384,410,84),Rect2(86,482,410,84)]
+const QUIT_HOME=Rect2(84,624,132,48)
+const NOTICE_BTN=Rect2(236,624,174,48)
+const PAUSE_NOTICE_BTN=Rect2(716,74,168,42)
+const NOTICE_OK_BTN=Rect2(552,554,218,48)
+const DONATE_BTN=Rect2(790,554,174,48)
+const DONATE_BACK=Rect2(770,584,120,44)
+var qr_tex:ImageTexture
+
+func load_qr():
+	if qr_tex:return qr_tex
+	var img=Image.new()
+	var buf=FileAccess.get_file_as_bytes("res://assets/ui/donate_qr.png")
+	if not buf.is_empty() and img.load_png_from_buffer(buf)==OK:
+		qr_tex=ImageTexture.create_from_image(img)
+	return qr_tex
+
+func wrap_lines(s:String,max_chars:int=26)->Array:
+	var out=[]
+	var cur=""
+	for i in range(s.length()):
+		cur+=s[i]
+		if cur.length()>=max_chars:
+			out.append(cur)
+			cur=""
+	if cur!="":out.append(cur)
+	return out
+
 func button_key(pt):
-	if REST.has_point(pt) and game.in_restroom():return KEY_E
+	if game.home_panel==1:
+		if DONATE_BTN.has_point(pt):return game.DONATE_KEY
+		if NOTICE_OK_BTN.has_point(pt):return game.CLOSE_NOTICE_KEY
+		return KEY_NONE
+	if game.home_panel==2:
+		if DONATE_BACK.has_point(pt) or not Rect2(340,64,600,592).has_point(pt):return KEY_BACKSPACE
+		return KEY_NONE
+	if REST.has_point(pt) and (game.in_restroom() or game.houzi_run or game.in_playground() or game.chat.nearest_id>=0):return KEY_E
 	if game.home:
 		for i in MODES.size():
 			if MODES[i].has_point(pt):return KEY_1+i
+		if NOTICE_BTN.has_point(pt):return game.NOTICE_KEY
 		if QUIT_HOME.has_point(pt):return KEY_Q
 		return KEY_NONE
 	var d=game.school
 	if not game.paused and not game.map_on and (game.furniture.active or not game.furniture.choices.is_empty()):
-		if USE_FURNITURE.has_point(pt):return KEY_E
+		if USE_FURNITURE.has_point(pt):return game.SIT_KEY
 		if not game.furniture.active and game.furniture.choices.size()>1 and CYCLE_FURNITURE.has_point(pt):return KEY_F
 	if d:
 		if d.picking:
@@ -135,6 +169,7 @@ func button_key(pt):
 		if CLOSE_MAP.has_point(pt):return KEY_M
 		if destination(pt)>=0:return KEY_ENTER
 	elif game.paused:
+		if PAUSE_NOTICE_BTN.has_point(pt):return game.NOTICE_KEY
 		if SENS_MINUS.has_point(pt):return SENS_DOWN
 		if SENS_PLUS.has_point(pt):return SENS_UP
 		if SENS_TRACK.has_point(pt):return SENS_DRAG
@@ -324,7 +359,7 @@ func guide():
 	draw_rect(Rect2(0,0,1280,720),Color("1024379c"))
 	card(369,62,542,580,DARK,24)
 	label(409,117,"暂停与设置",30)
-	label(657,114,"放学以后   /   新郑实高",17,GOLD)
+	button(PAUSE_NOTICE_BTN,"更新公告 · 赞助",true)
 	label(410,171,"鼠标 转动视角    按住 Alt 显示指针    滚轮 缩放" if not game.handheld else "左侧移动    推到底奔跑    右侧滑动调视角",16,SOFT)
 	label(410,203,"C  查看作息     − / +  调速     M  地图     L  熄灯" if game.school else "WASD 移动  连按两次 W 奔跑  空格 跳跃  E 收集  方向键亦可" if not game.handheld else "点击小地图传送    走近星标后点击收集",16,SOFT)
 	var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -349,6 +384,7 @@ func guide():
 	button(RESUME,"H    继续漫游",true)
 	button(HOME,"返回主页")
 	button(EXIT,"Q   退出游戏")
+	draw_notice_modals()
 
 func sensitivity():
 	card(SENS_ROW.position.x,SENS_ROW.position.y,SENS_ROW.size.x,SENS_ROW.size.y,Color("315067"),10)
@@ -491,12 +527,75 @@ func _draw():
 		label(44,681,"M    校园地图",16)
 		label(175,681,"↗",18,GOLD)
 	if game.wash_left>0:
-		draw_rect(Rect2(0,0,1280,720),Color("0e2133"))
-		label(0,347,"如厕中" if game.wash_left>.65 else "正在洗手",28,PAPER,1280)
-		card(486,388,308,8,Color("435d70"),4)
-		card(486,388,308*(1.-game.wash_left/2.),8,MINT_DAY,4)
+		if not game.fun_mode:
+			draw_rect(Rect2(0,0,1280,720),Color("0e2133"))
+			label(0,347,"如厕中" if game.wash_left>.65 else "正在洗手",28,PAPER,1280)
+			card(486,388,308,8,Color("435d70"),4)
+			card(486,388,308*(1.-game.wash_left/2.),8,MINT_DAY,4)
+			return
+		if game.wash_dirty:
+			card(460,118,360,56,DARK,16)
+			label(460,154,"这个也太臭了吧",24,GOLD,360)
+		card(450,554,380,82,DARK,18)
+		label(450,588,"如厕中……",21,PAPER,380)
+		card(486,608,308,10,Color("435d70"),5)
+		card(486,608,308*(1.-game.wash_left/game.WASH_DURATION),10,MINT_DAY,5)
+		if game.school:draw_day()
 		return
-	if game.in_restroom():button(REST,"点击或按 E    上厕所",true)
+	if game.fun_mode and game.player_hurt_t>0.0:
+		var a=clampf(game.player_hurt_t/0.45,0.0,1.0)*0.32
+		draw_rect(Rect2(0,0,1280,720),Color(0.95,0.18,0.18,a))
+	# 玩家生命值血条（仅更多玩法与重回高三模式显示，纯净赏景隐藏）
+	if game.fun_mode:
+		var hp_col=MINT_DAY if game.player_hp>55 else (GOLD if game.player_hp>25 else Color("ff6b6b"))
+		var hp_x=26 if not game.school else 1064
+		var hp_y=212 if not game.school else 238
+		card(hp_x,hp_y,190,38,DARK,12)
+		label(hp_x+12,hp_y+25,"生命 %d"%roundi(game.player_hp),14,hp_col)
+		card(hp_x+76,hp_y+14,102,10,Color("435d70"),5)
+		if game.player_hp>0.5:card(hp_x+76,hp_y+14,1.02*game.player_hp,10,hp_col,5)
+	if game.crouching:
+		var cy=(258 if game.fun_mode else 212) if not game.school else 284
+		var cx=26 if not game.school else 1064
+		card(cx,cy,188,34,DARK,10)
+		label(cx,cy+23,"蹲下中 · Ctrl 起身",14,MINT_DAY,188)
+	# 全体老师护教资安抚横幅 & 石主任逃课搜寻警告
+	if game.rescue_t>0.0:
+		card(380,18,520,42,Color("a83232e6"),14)
+		label(380,46,"全体老师飞奔护教资中！同学千万别想不开！",18,GOLD,520)
+	elif game.school and game.school.director.hunting:
+		card(410,18,460,38,Color("8f2d2de0"),12)
+		label(410,43,"警告：迟到/逃课中！石主任正在全校找你！",16,GOLD,460)
+	# 交战目标 NPC 血条
+	if game.target_npc_ttl>0.0 and game.target_npc_id>=0:
+		var thp:float=float(game.npc_hp.get(game.target_npc_id,100.0))
+		card(490,22,300,40,DARK,12)
+		label(506,48,game.Player.NAMES[game.target_npc_id]+"  HP %d"%roundi(thp),15,GOLD)
+		card(648,37,126,10,Color("435d70"),5)
+		if thp>0.5:card(648,37,1.26*thp,10,Color("ff6b6b"),5)
+	# 自动换行对话气泡（完整显示长句子不截断）
+	if game.chat.active_ttl>0.0 and game.chat.active_text!="":
+		var lines=wrap_lines(game.chat.active_name+"："+game.chat.active_text,27)
+		var bh=26+lines.size()*26
+		var by=72 if (game.target_npc_ttl>0.0 or game.rescue_t>0.0 or (game.school and game.school.director.hunting)) else 58
+		card(320,by,640,bh,DARK,15)
+		for li in range(lines.size()):
+			label(336,by+30+li*26,lines[li],17,PAPER,608)
+	if game.in_restroom():
+		if not game.fun_mode:
+			button(REST,"点击或按 E    上厕所",true)
+		else:
+			var in_pub=game.toilet_poop!=null and game.toilet_poop.in_public_toilet(game.body.position)
+			var has_stall=(not in_pub) or game.toilet_poop.get_stall_at(game.body.position)>=0
+			button(REST,"点击或按 E    上厕所" if has_stall else "请走进蹲坑隔间再按 E",has_stall)
+	elif game.houzi_run:
+		card(460,18,360,36,DARK,12)
+		label(460,42,"猴子减肥 · %d m · 张旭：%s"%[roundi(game.houzi_dist),game.houzi_chant],15,GOLD,360)
+		button(REST,"点击或按 E    结束猴子减肥",true)
+	elif game.in_playground():
+		button(REST,"点击或按 E    召集猴子减肥跑步",true)
+	elif game.chat.nearest_id>=0:
+		button(REST,"单按 E    和"+game.chat.nearest_name+"聊天",true)
 	draw_furniture()
 	if game.school:
 		draw_day()
@@ -546,33 +645,78 @@ func draw_home():
 	draw_colored_polygon(PackedVector2Array([Vector2(0,19),Vector2(52,0),Vector2(13,27)]),PAPER)
 	draw_colored_polygon(PackedVector2Array([Vector2(13,27),Vector2(44,7),Vector2(19,32),Vector2(13,41)]),Color("d88d2b"))
 	draw_set_transform(Vector2.ZERO)
-	label(158,130,"新郑实验高中",24,PAPER)
-	label(82,246,"放学以后",92,PAPER)
-	card(88,271,66,5,GOLD,2)
+	label(158,120,"新郑实验高中",23,PAPER)
+	label(82,226,"放学以后",86,PAPER)
+	card(88,252,66,5,GOLD,2)
+	var m_titles=["纯净赏景","更多玩法","重回高三"]
+	var m_subs=["只看优美校园景色与 NPC，无恶搞整活","自由探索 + 全部趣味整活与隐藏彩蛋","高三真实作息 + 全部更多玩法体验"]
 	for i in MODES.size():
 		var r=MODES[i]
 		var y=r.position.y
 		var active=i==game.home_choice
 		var ink=INK if active else PAPER
-		card(86,y,400,100,GOLD if active else Color("b5dce077"),18)
-		if not active:card(88,y+2,396,96,Color("19394f"),16)
-		var c=Vector2(139,y+50)
-		draw_circle(c,28,Color("ffeaac") if active else Color("30556b"))
+		card(86,y,410,84,GOLD if active else Color("b5dce077"),16)
+		if not active:card(88,y+2,406,80,Color("19394f"),14)
+		var c=Vector2(134,y+42)
+		draw_circle(c,24,Color("ffeaac") if active else Color("30556b"))
 		if i==0:
-			draw_arc(c,17,0,TAU,48,ink,2,true)
-			var d=Vector2(8,-12)
-			draw_colored_polygon(PackedVector2Array([c+d,c+Vector2(-5,-3),c-d,c+Vector2(5,3)]),ink)
+			draw_arc(c,14,0,TAU,36,ink,2,true)
+			var d=Vector2(7,-10)
+			draw_colored_polygon(PackedVector2Array([c+d,c+Vector2(-4,-2),c-d,c+Vector2(4,2)]),ink)
+		elif i==1:
+			draw_arc(c,13,0,TAU,32,ink,2,true)
+			draw_circle(c,4,ink)
 		else:
 			for side in [-1,1]:
-				var v=Vector2(side*16,0)
-				draw_polyline(PackedVector2Array([c+Vector2(0,-10),c+v+Vector2(0,-13),c+v+Vector2(0,10),c+Vector2(0,13),c+Vector2(0,-10)]),ink,2,true)
-		label(187,y+46,["漫游模式","重回高三"][i],27,ink)
-		label(188,y+76,["自由探索校园，收集纪念章","选择你的学生角色"][i],16,Color("334c55") if active else SOFT)
-		draw_polyline(PackedVector2Array([Vector2(441,y+42),Vector2(449,y+50),Vector2(441,y+58)]),ink,2.8,true)
-	if not game.handheld:label(88,591,"↑ ↓  选择模式        回车  确认",16,SOFT)
-	label(88,656,"退出游戏" if game.handheld else "Q   退出游戏",17,GOLD if QUIT_HOME.has_point(get_local_mouse_position()) else PAPER)
+				var v=Vector2(side*13,0)
+				draw_polyline(PackedVector2Array([c+Vector2(0,-9),c+v+Vector2(0,-11),c+v+Vector2(0,9),c+Vector2(0,11),c+Vector2(0,-9)]),ink,2,true)
+		label(176,y+38,m_titles[i],24,ink)
+		label(176,y+64,m_subs[i],14,Color("334c55") if active else SOFT)
+		draw_polyline(PackedVector2Array([Vector2(455,y+35),Vector2(463,y+42),Vector2(455,y+49)]),ink,2.6,true)
+	if not game.handheld:label(88,596,"↑ ↓  选择模式        回车  确认",15,SOFT)
+	label(88,655,"退出游戏" if game.handheld else "Q   退出游戏",17,GOLD if QUIT_HOME.has_point(get_local_mouse_position()) else PAPER)
+	button(NOTICE_BTN,"更新公告 · 赞助",true)
 	card(1137,632,103,42,Color("112d41c9"),21)
 	label(1137,659,"v"+game.VERSION,16,PAPER,103)
+	draw_notice_modals()
+
+func draw_notice_modals():
+	if game.home_panel==1:
+		draw_rect(Rect2(0,0,1280,720),Color("071828c8"))
+		card(290,82,700,548,Color("122c40fc"),22)
+		label(328,132,"更新公告栏",26,GOLD)
+		label(476,130,"放学以后 · 校园共创版",16,SOFT)
+		var logs=[
+			"1. 全新三大模式：纯净赏景（只看风景与 NPC）/ 更多玩法 / 重回高三",
+			"2. 新增角色「张旭」（高三九班体育委员），活动范围在运动场",
+			"3. 画面全面升级：3D 写实大树、蓝天立体云海、实体花草与建筑质感防闪烁优化",
+			"4. 校园新增户外健身器材与操场外塔吊，优化脚步声音量",
+			"5. 升级全校场景化不重复对话与 NPC 生态路线，单按 E 对话、Ctrl+E 坐下不冲突",
+			"6. 重回高三调慢作息节奏，NPC 改为物理步行通勤不瞬移，新增迟到逃课巡查机制",
+			"7. 更多玩法模式新增动作交互与多处隐藏校园彩蛋，欢迎大家亲自进校园探索发现！",
+		]
+		for i in range(logs.size()):
+			label(324,178+i*42,logs[i],15,PAPER)
+		if game.notice_wait>0.0:
+			var sec=ceili(game.notice_wait)
+			card(NOTICE_OK_BTN.position.x,NOTICE_OK_BTN.position.y,NOTICE_OK_BTN.size.x,NOTICE_OK_BTN.size.y,Color("3b5263"),12)
+			label(NOTICE_OK_BTN.position.x,NOTICE_OK_BTN.position.y+31,"请阅读公告 (%ds)"%sec,16,SOFT,NOTICE_OK_BTN.size.x)
+		else:
+			button(NOTICE_OK_BTN,"我已阅读，关闭公告",true)
+		button(DONATE_BTN,"助力联机服务器",true)
+	elif game.home_panel==2:
+		draw_rect(Rect2(0,0,1280,720),Color("071828d8"))
+		card(340,64,600,592,Color("122c40fc"),22)
+		label(340,108,"助力校园联机服务器计划",23,GOLD,600)
+		label(340,138,"所有赞助将用于租用联机服务器，期待和大家在线上母校重逢",14,PAPER,600)
+		label(340,162,"自愿随心，点滴心意都是加速联机版上线的动力",13,SOFT,600)
+		var tex=load_qr()
+		if tex:
+			draw_texture_rect(tex,Rect2(500,178,280,384),false)
+		else:
+			label(340,360,"收款码加载失败",18,PAPER,600)
+		label(372,612,"有任何创意或建议，欢迎随时联系我们一起共创",14,SOFT)
+		button(DONATE_BACK,"返回公告",true)
 
 func draw_stick():
 	for center in [game.move_pad,game.jump_at]:
@@ -767,7 +911,7 @@ func draw_schedule():
 			var subject=d.lessons_today.caption(d.grade,t)
 			label(x+86,y,period[1] if subject=="" else subject,17,GOLD if i==d.slot else PAPER)
 			row+=1
-	label(125,627,"时间已暂停    ·    默认 0.75×，现实 1 秒为校园 45 秒    ·    按 − / + 调速",16,SOFT)
+	label(125,627,"时间已暂停    ·    默认 0.25×，现实 4 秒为校园 1 分钟    ·    按 − / + 调速",16,SOFT)
 
 const USE_FURNITURE=Rect2(444,629,231,55)
 const CYCLE_FURNITURE=Rect2(686,629,151,55)
@@ -775,7 +919,7 @@ func draw_furniture():
 	if game.school and (game.school.exercise() or game.school.life.dozing):return
 	var f=game.furniture
 	if f.active:
-		button(USE_FURNITURE,"E    站起来" if f.sitting() else "E    起床",true)
+		button(USE_FURNITURE,"Ctrl+E  站起来" if f.sitting() else "Ctrl+E  起床",true)
 	elif not f.choices.is_empty():
 		var item=f.choices[f.index]
 		if item[1]=="坐下":
@@ -784,10 +928,10 @@ func draw_furniture():
 			if not game.camera.is_position_behind(point):
 				var loc=game.camera.unproject_position(point)
 				if loc.y>133 and loc.y<613:pin(loc,5,GOLD)
-			button(USE_FURNITURE,"E    坐下",true)
+			button(USE_FURNITURE,"Ctrl+E  坐下",true)
 			if f.choices.size()>1:button(CYCLE_FURNITURE,"F    换凳子")
 		else:
-			button(USE_FURNITURE,"E    躺下  ·  "+("西侧" if item[2]<0 else "东侧")+item[1],true)
+			button(USE_FURNITURE,"Ctrl+E  躺下 · "+("西" if item[2]<0 else "东")+item[1],true)
 			button(CYCLE_FURNITURE,"F    换床位")
 
 func draw_courses(d,grade):
