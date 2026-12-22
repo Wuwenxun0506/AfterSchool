@@ -23,8 +23,8 @@ func _init(id):
 	var entry=[chair,sign_at,Vector3(34.11,.06,chair.z),Vector3(34.11,.06,32.)]
 	points.append_array(entry)
 	var turn=7. if id==23 else 49.
-	for a in [[34.11,36],[turn,36],[turn,39],[28.36,39],[28.36,32]]:
-		points.append(Vector3(a[0],.06,a[1]))
+	for a in [[34.11,36,.012],[turn,36,.012],[turn,39,.012],[28.36,39,.012],[28.36,32,.06]]:
+		points.append(Vector3(a[0],a[2],a[1]))
 	var steps=[Vector3(28.36,.06,32),Vector3(28.36,.06,29.32),Vector3(28.36,1.86,23.05),Vector3(28.36,1.86,22.07),Vector3(31.16,1.86,22.07),Vector3(31.16,1.86,23.05),Vector3(31.16,3.66,29.32),Vector3(31.16,3.66,32)]
 	points.append_array(steps)
 	# Cross both classrooms via the window aisle and exit through the other door.

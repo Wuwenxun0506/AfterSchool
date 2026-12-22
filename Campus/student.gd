@@ -11,6 +11,7 @@ var _shadow_parts: Array[MeshInstance3D] = []
 var _shadow_lod_on := true
 var _box_mesh: BoxMesh = null
 var _sphere_mesh: SphereMesh = null
+var _contact_shadow: MeshInstance3D = null
 var jacket="777864"
 var hero=true
 var bag="26425b"
@@ -131,7 +132,46 @@ func _ready():
 	part(torso,Vector3(0,1.127,.316),Vector3(.109,.077,.016),"f4bf58")
 	part(torso,Vector3(.139,.986,.35),Vector3(.023,.098,.012),"ffc764")
 
+func _ensure_contact_shadow() -> void:
+	if _contact_shadow != null:
+		return
+	var mesh: PlaneMesh = null
+	var mat: StandardMaterial3D = null
+	if not shared_cache.is_empty():
+		if shared_cache.has("contact_mesh"):
+			mesh = shared_cache["contact_mesh"]
+			mat = shared_cache["contact_mat"]
+	if mesh == null:
+		mesh = PlaneMesh.new()
+		mesh.size = Vector2(0.62, 0.56)
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in range(32):
+			for x in range(32):
+				var dx := (float(x) - 15.5) / 14.5
+				var dy := (float(y) - 15.5) / 14.5
+				var r := sqrt(dx * dx + dy * dy)
+				var a := clampf(1.0 - smoothstep(0.15, 1.0, r), 0.0, 1.0)
+				img.set_pixel(x, y, Color(0.08, 0.12, 0.18, a * a * 0.38))
+		mat = StandardMaterial3D.new()
+		mat.albedo_texture = ImageTexture.create_from_image(img)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_BACK
+		mat.no_depth_test = false
+		if not shared_cache.is_empty():
+			shared_cache["contact_mesh"] = mesh
+			shared_cache["contact_mat"] = mat
+	_contact_shadow = MeshInstance3D.new()
+	_contact_shadow.mesh = mesh
+	_contact_shadow.material_override = mat
+	_contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_contact_shadow.position = Vector3(0.0, 0.032, -0.02)
+	add_child(_contact_shadow)
+
 func animate(dt,speed,in_air):
+	_ensure_contact_shadow()
+	if _contact_shadow != null:
+		_contact_shadow.visible = (not in_air) and absf(rotation.x) < 0.25
 	blend=move_toward(blend,clamp(speed/3.4,0,1),dt*7)
 	phase+=dt*(5.1+speed*.95)
 	var run=clamp(speed/8.5,0,1)

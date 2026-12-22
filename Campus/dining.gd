@@ -124,7 +124,8 @@ func cafeteria_target(id:int,d)->Array:
 	var seat=Vector3(0,y,0)
 	if c[4]:
 		seat.x=98.+((i%3)-1.5)*.98
-		seat.z=[-57.6,-52.8,-50.6,-45.5,-43.3,-38.7,-36.5,-31.4][row]+.73
+		var z_rows=[-57.6,-52.8,-50.6,-45.5,-43.3,-38.7,-36.5,-31.4]
+		seat.z=z_rows[row%z_rows.size()]+.73
 	else:
 		seat.x=(-92. if row<4 else -74.)+((i%3)-1)*.87
 		seat.z=-27.65-(3+row%4)*3.44+.74

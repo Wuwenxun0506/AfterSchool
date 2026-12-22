@@ -25,69 +25,166 @@ const LANYUE_STAIRS=[
 	Vector3(31.16,3.66,32.0),
 ]
 
+func _ground_road_waypoints(from_p:Vector3,to_p:Vector3,lane_off:float)->Array:
+	var pts:Array=[]
+	var cur:=Vector3(from_p.x,.012,from_p.z)
+	var dst:=Vector3(to_p.x,.012,to_p.z)
+	# 1. 从宿舍小院出来时，先走正规院门与主干道，绝不穿宿舍墙
+	if cur.z<-68.0:
+		if cur.x>78.0:
+			pts.append(Vector3(82.0,.012,cur.z))
+			pts.append(Vector3(82.0,.012,-66.0))
+			cur=Vector3(60.0+lane_off,.012,-66.0)
+			pts.append(cur)
+		elif cur.x>-2.0:
+			pts.append(Vector3(cur.x,.012,-95.5))
+			pts.append(Vector3(60.0+lane_off,.012,-95.5))
+			cur=Vector3(60.0+lane_off,.012,-66.0)
+			pts.append(cur)
+		else:
+			pts.append(Vector3(-55.5+lane_off,.012,cur.z))
+			cur=Vector3(-55.5+lane_off,.012,-66.0)
+			pts.append(cur)
+	# 2. 若目标是东餐厅内部，绕外围主干道从南北正门进（不穿西侧玻璃墙）
+	if dst.x>68.0 and dst.z<-15.0 and dst.z>-64.0:
+		var lane_x:=60.0+lane_off
+		if cur.x<45.0:
+			var cross_z:=41.0 if cur.z>26.0 else (13.0 if cur.z>0.0 else (-14.0 if cur.z>-40.0 else -66.0))
+			pts.append(Vector3(cur.x,.012,cross_z))
+			pts.append(Vector3(lane_x,.012,cross_z))
+		else:
+			pts.append(Vector3(lane_x,.012,cur.z))
+		pts.append(Vector3(lane_x,.012,-14.0))
+		pts.append(Vector3(92.0,.012,-14.0))
+		pts.append(Vector3(92.0,.012,-21.0))
+		pts.append(Vector3(92.0,to_p.y,-24.0))
+		pts.append(to_p)
+		return pts
+	# 3. 若目标是西餐厅内部，从南正门进入
+	if dst.x<-65.0 and dst.x>-104.0 and dst.z<-18.0 and dst.z>-60.0:
+		var w_x:=-63.0+lane_off
+		var cz:=41.0 if cur.z>26.0 else (13.0 if cur.z>0.0 else (-14.0 if cur.z>-40.0 else -66.0))
+		if cur.x>-55.0:
+			pts.append(Vector3(cur.x,.012,cz))
+			pts.append(Vector3(w_x,.012,cz))
+		pts.append(Vector3(w_x,.012,-14.0))
+		pts.append(Vector3(-83.0,.012,-14.0))
+		pts.append(Vector3(-83.0,.012,-21.0))
+		pts.append(to_p)
+		return pts
+	# 4. 若目标是宿舍区，按小院大门进入
+	if dst.z<-68.0:
+		var sx:=60.0+lane_off if dst.x>=-2.0 else -55.5+lane_off
+		var cz2:=41.0 if cur.z>26.0 else (13.0 if cur.z>0.0 else (-14.0 if cur.z>-40.0 else -66.0))
+		pts.append(Vector3(cur.x,.012,cz2))
+		pts.append(Vector3(sx,.012,cz2))
+		pts.append(Vector3(sx,.012,-66.0))
+		if dst.x>78.0:
+			pts.append(Vector3(82.0,.012,-66.0))
+			pts.append(Vector3(82.0,.012,-81.0))
+		elif dst.x>=-2.0:
+			pts.append(Vector3(sx,.012,-95.5))
+			pts.append(Vector3(28.0,.012,-95.5))
+		else:
+			pts.append(Vector3(sx,.012,-96.0))
+		pts.append(Vector3(dst.x,.06,dst.z))
+		return pts
+	# 5. 若目标是操场（x < -108），经东西主干道与操场东小门进入
+	if dst.x<-108.0:
+		var cz3:=41.0 if cur.z>26.0 else (13.0 if cur.z>0.0 else -14.0)
+		pts.append(Vector3(cur.x,.012,cz3))
+		pts.append(Vector3(-105.0,.012,cz3))
+		pts.append(Vector3(-105.0,.012,-19.0))
+		pts.append(Vector3(-125.0,.012,-19.0))
+		pts.append(dst)
+		return pts
+	# 6. 若目标是求真楼/南门广场（z > 46），走求真楼中轴大厅通道或外侧干道，绝不穿求真楼实墙
+	if dst.z>46.0 and cur.z<=46.0:
+		pts.append(Vector3(cur.x,.012,41.0))
+		if dst.x>38.0:
+			pts.append(Vector3(0.0,.012,41.0))
+			pts.append(Vector3(0.0,.012,66.5))
+			pts.append(Vector3(37.6,.012,66.5))
+		elif dst.x<-30.0:
+			pts.append(Vector3(-63.0,.012,41.0))
+			pts.append(Vector3(-63.0,.012,minf(dst.z,82.0)))
+		else:
+			pts.append(Vector3(0.0,.012,41.0))
+			pts.append(Vector3(0.0,.69,58.0))
+			pts.append(Vector3(0.0,.012,72.0))
+		pts.append(dst)
+		return pts
+	# 7. 跨南北街区通用正交干道兜底，防止斜穿教学楼/博闻楼/湖池
+	if absf(cur.z-dst.z)>18.0:
+		var mid_x:=60.0+lane_off if (cur.x+dst.x)*0.5>=0.0 else -63.0+lane_off
+		var start_z:=41.0 if cur.z>26.0 else (13.0 if cur.z>0.0 else (-14.0 if cur.z>-40.0 else -66.0))
+		var end_z:=41.0 if dst.z>26.0 else (13.0 if dst.z>0.0 else (-14.0 if dst.z>-40.0 else -66.0))
+		pts.append(Vector3(cur.x,.012,start_z))
+		pts.append(Vector3(mid_x,.012,start_z))
+		pts.append(Vector3(mid_x,.012,end_z))
+		pts.append(Vector3(dst.x,.012,end_z))
+	pts.append(dst)
+	return pts
+
 func build_commute_path(from_p:Vector3,to_p:Vector3,id:int)->Array:
 	var pts:Array=[]
-	var cur=from_p
-	var lane_off=(float(id%5)-2.0)*0.45
-	# 1. 如果起点在揽月楼二楼，先沿二楼走廊下真实楼梯到一楼广场
-	if cur.y>2.5 and absf(cur.x)<48.0 and cur.z>18.0 and cur.z<35.0:
-		if to_p.y>2.5 and absf(to_p.x)<48.0 and to_p.z>18.0 and to_p.z<35.0:
-			pts.append(Vector3(cur.x,3.66,31.8))
-			pts.append(Vector3(to_p.x,3.66,31.8))
-			pts.append(to_p)
-			return pts
-		pts.append(Vector3(cur.x,3.66,32.0))
-		for k in range(LANYUE_STAIRS.size()-1,-1,-1):
-			pts.append(LANYUE_STAIRS[k])
-		cur=Vector3(28.36,.06,38.0+lane_off)
-		pts.append(cur)
-	elif cur.y>2.5:
-		# 食堂二楼先走到一楼通道口
+	var cur:=from_p
+	var lane_off:=(float(id%5)-2.0)*0.45
+	# 若起点在宿舍床铺上（y=0.73 或上铺 1.885），先原地落回宿舍地面走廊，杜绝离床飘浮穿墙
+	if cur.z<-68.0 and cur.y>0.25 and cur.y<2.5:
 		cur=Vector3(cur.x,.06,cur.z)
 		pts.append(cur)
-	# 2. 地面校园主干道衔接（教室 <-> 东/西餐厅 <-> 宿舍 <-> 操场）
-	if to_p.y>2.5 and absf(to_p.x)<48.0 and to_p.z>18.0 and to_p.z<35.0:
-		# 目标在揽月楼二楼教室
-		if cur.x>65.0:
-			pts.append(Vector3(62.0+lane_off,.06,cur.z))
-			pts.append(Vector3(62.0+lane_off,.06,38.0))
-		elif cur.x<-60.0:
-			pts.append(Vector3(-60.0+lane_off,.06,cur.z))
-			pts.append(Vector3(-60.0+lane_off,.06,38.0))
-		elif cur.z<-60.0:
-			var side_x=60.0+lane_off if cur.x>=0.0 else -58.0+lane_off
-			pts.append(Vector3(side_x,.06,-65.0))
-			pts.append(Vector3(side_x,.06,38.0))
-		pts.append(Vector3(28.36,.06,38.0))
+	var from_lanyue_2f:=cur.y>2.5 and cur.y<5.5 and absf(cur.x)<48.0 and cur.z>18.0 and cur.z<35.0
+	var to_lanyue_2f:=to_p.y>2.5 and to_p.y<5.5 and absf(to_p.x)<48.0 and to_p.z>18.0 and to_p.z<35.0
+	# 1. 如果起点在揽月楼二楼，先沿二楼走廊下真实楼梯到一楼广场
+	if from_lanyue_2f:
+		if to_lanyue_2f:
+			var from_door_x:=12.88 if cur.x>=10.5 else -4.42
+			if cur.z<31.2:
+				pts.append(Vector3(from_door_x,3.66,30.2))
+				pts.append(Vector3(from_door_x,3.66,32.0))
+			else:
+				pts.append(Vector3(cur.x,3.66,32.0))
+			var to_door_x:=12.88 if to_p.x>=10.5 else -4.42
+			if to_p.z<31.2:
+				pts.append(Vector3(to_door_x,3.66,32.0))
+				pts.append(Vector3(to_door_x,3.66,30.2))
+			else:
+				pts.append(Vector3(to_p.x,3.66,32.0))
+			pts.append(to_p)
+			return pts
+		if cur.z<31.2:
+			var exit_door:=12.88 if cur.x>=10.5 else -4.42
+			pts.append(Vector3(exit_door,3.66,30.2))
+			pts.append(Vector3(exit_door,3.66,32.0))
+		else:
+			pts.append(Vector3(cur.x,3.66,32.0))
+		for k in range(LANYUE_STAIRS.size()-1,-1,-1):
+			pts.append(LANYUE_STAIRS[k])
+		cur=Vector3(28.36,.012,38.0+lane_off)
+		pts.append(cur)
+	elif cur.y>2.5:
+		# 食堂或其他二楼先落回同位置一楼通道口，杜绝空中斜飞
+		cur=Vector3(cur.x,.06,cur.z)
+		pts.append(cur)
+	# 2. 目标在揽月楼二楼教室：先走地面干道到东楼梯再上楼进门洞
+	if to_lanyue_2f:
+		pts.append_array(_ground_road_waypoints(cur,Vector3(28.36,.012,38.0),lane_off))
 		for st in LANYUE_STAIRS:
 			pts.append(st)
-		var door_x=12.88 if to_p.x>=10.5 else -4.42
+		var door_x:=12.88 if to_p.x>=10.5 else -4.42
 		pts.append(Vector3(door_x,3.66,32.0))
+		if to_p.z<31.2:
+			pts.append(Vector3(door_x,3.66,30.2))
 		pts.append(to_p)
 		return pts
-	if to_p.x>68.0 and to_p.z<-15.0:
-		# 前往东餐厅
-		pts.append(Vector3(62.0+lane_off,.06,maxf(-22.0,cur.z)))
-		pts.append(Vector3(62.0+lane_off,.06,-24.0))
-		pts.append(Vector3(82.0,.06,-34.0))
-		pts.append(to_p)
-		return pts
-	if to_p.x<-65.0 and to_p.z<-12.0:
-		# 前往西餐厅
-		pts.append(Vector3(-58.0+lane_off,.06,maxf(-14.0,cur.z)))
-		pts.append(Vector3(-62.0+lane_off,.06,-14.0))
-		pts.append(Vector3(-82.0,.06,-20.0))
-		pts.append(to_p)
-		return pts
-	if to_p.z<-68.0:
-		# 回宿舍区
-		var sx=60.0+lane_off if to_p.x>=0.0 else -58.0+lane_off
-		pts.append(Vector3(sx,.06,minf(38.0,cur.z)))
-		pts.append(Vector3(sx,.06,-66.0))
-		pts.append(Vector3(to_p.x,.06,-66.0))
-		pts.append(to_p)
-		return pts
-	pts.append(to_p)
+	# 3. 其余非揽月楼 2F 的高层目标（如 3~5 楼逃课）：石主任/同学仅走到该楼下安全地面守候，绝不空中穿楼板飞行
+	var safe_goal:=to_p
+	if to_p.y>2.2 and not (to_p.x>68.0 and to_p.z<-15.0 and to_p.z>-64.0 and to_p.y<5.0):
+		safe_goal=Vector3(to_p.x,.012,clampf(to_p.z,-120.0,112.0))
+		if absf(safe_goal.x)<48.0 and safe_goal.z>18.0 and safe_goal.z<35.0:
+			safe_goal=Vector3(28.36,.012,36.5)
+	pts.append_array(_ground_road_waypoints(cur,safe_goal,lane_off))
 	return pts
 
 func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:

@@ -79,6 +79,7 @@ var punch_hand=1
 var shi_kick_t=0.0
 var shi_kick_dir=Vector3.FORWARD
 var shi_kicker:Node3D
+var shi_kick_base_y=0.012
 var chat=preload("res://campus_chat.gd").new()
 var npc_ai=preload("res://npc_ai.gd").new()
 var char_cache:={}
@@ -253,6 +254,41 @@ func escape_step(pos:Vector3,dir:Vector3,length:float)->Vector3:
 		left-=distance
 	return pos
 
+# 统一地面贴合：室外大平地（碰撞面 ~0.057，视觉地砖 0.000~0.014）落到 0.012 紧贴视觉地砖，室内/楼梯/桥梁贴紧真实支撑面
+func snap_ground_y(pos:Vector3,fallback_y:float=0.012)->float:
+	if not is_inside_tree():return fallback_y
+	var space=get_world_3d().direct_space_state
+	var ray=PhysicsRayQueryParameters3D.create(Vector3(pos.x,pos.y+1.15,pos.z),Vector3(pos.x,pos.y-2.2,pos.z),1)
+	var hit=space.intersect_ray(ray)
+	if hit.is_empty() or hit.normal.y<0.55:return fallback_y
+	var gy:float=hit.position.y
+	if absf(gy-0.057)<0.015:return 0.012
+	return gy
+
+# 在 origin 附近按优先方向寻找无墙遮挡且脚下有真实地面的安全站位（杜绝石主任/老师刷在栏杆外悬空）
+func find_safe_actor_pos(origin:Vector3,pref_dir:Vector3,dist:float)->Vector3:
+	var base_dir:=Vector3(pref_dir.x,0.0,pref_dir.z)
+	if base_dir.length_squared()<0.001:base_dir=Vector3.FORWARD
+	else:base_dir=base_dir.normalized()
+	if not is_inside_tree():
+		return Vector3(origin.x+base_dir.x*dist,snap_ground_y(origin,origin.y),origin.z+base_dir.z*dist)
+	var space=get_world_3d().direct_space_state
+	var base_y:float=snap_ground_y(origin,origin.y)
+	for d_mul in [1.0,0.68,0.42]:
+		var cur_d:float=dist*d_mul
+		for ang in [0.0,0.55,-0.55,1.15,-1.15,2.0,-2.0,PI]:
+			var dir:Vector3=base_dir.rotated(Vector3.UP,ang)
+			var cand:Vector3=Vector3(origin.x+dir.x*cur_d,origin.y,origin.z+dir.z*cur_d)
+			var wall_ray=PhysicsRayQueryParameters3D.create(origin+Vector3(0,1.05,0),cand+Vector3(0,1.05,0),1|4)
+			if not space.intersect_ray(wall_ray).is_empty():continue
+			var floor_ray=PhysicsRayQueryParameters3D.create(cand+Vector3(0,1.15,0),cand-Vector3(0,1.85,0),1)
+			var ground=space.intersect_ray(floor_ray)
+			if ground.is_empty() or ground.normal.y<0.65:continue
+			if absf(ground.position.y-origin.y)>0.95:continue
+			var gy:float=0.012 if absf(ground.position.y-0.057)<0.015 else ground.position.y
+			return Vector3(cand.x,gy,cand.z)
+	return Vector3(origin.x,base_y,origin.z)
+
 func flee_move(actor,fd:Dictionary,dt:float)->float:
 	var step=minf(.8,6.6*dt)
 	var old=actor.position
@@ -372,8 +408,15 @@ func trigger_shi_kick():
 				break
 	if shi_kicker:
 		shi_kicker.visible=true
-		shi_kicker.position=body.position+fwd*1.55
-		shi_kicker.rotation.y=atan2(fwd.x,fwd.z)
+		var safe_shi:Vector3=find_safe_actor_pos(body.position,fwd,1.55)
+		shi_kicker.position=safe_shi
+		shi_kick_base_y=safe_shi.y
+		var face_v:Vector3=body.position-safe_shi
+		face_v.y=0.0
+		if face_v.length_squared()>0.01:
+			shi_kicker.rotation.y=atan2(-face_v.x,-face_v.z)
+		else:
+			shi_kicker.rotation.y=atan2(fwd.x,fwd.z)
 	chat.say_from(23,"石主任","敢在学校动手打架？吃我一脚！",3.5)
 	toast="被老师看到了！石主任过来踹了你一脚（HP -25）"
 	timer=3.0
@@ -553,10 +596,11 @@ func start_teacher_rescue():
 		if id in Player.TEACHERS:
 			var ang=float(t_idx)*TAU/float(Player.TEACHERS.size())+0.3
 			rescue_teachers[id]=ang
-			# 若老师本人太远则从附近视野外快速冲刺进场（原处绝不留分身）
+			# 若老师本人太远则从附近安全地面位置快速冲刺进场（绝不悬空、绝不留分身）
 			if actor.position.distance_to(body.position)>15.0 or absf(actor.position.y-body.position.y)>1.8:
-				actor.position=body.position+Vector3(cos(ang)*10.5,0.0,sin(ang)*10.5)
-				actor.position.y=body.position.y
+				actor.position=find_safe_actor_pos(body.position,Vector3(cos(ang),0.0,sin(ang)),9.5)
+			else:
+				actor.position.y=snap_ground_y(actor.position,actor.position.y)
 			t_idx+=1
 		else:
 			cand_students.append([actor.position.distance_to(body.position),id,actor])
@@ -569,8 +613,9 @@ func start_teacher_rescue():
 		var sang=float(k)*TAU/float(max(1,pick_n))+0.75
 		rescue_students[sid]=sang
 		if sactor.position.distance_to(body.position)>18.0 or absf(sactor.position.y-body.position.y)>1.8:
-			sactor.position=body.position+Vector3(cos(sang)*11.5,0.0,sin(sang)*11.5)
-			sactor.position.y=body.position.y
+			sactor.position=find_safe_actor_pos(body.position,Vector3(cos(sang),0.0,sin(sang)),10.5)
+		else:
+			sactor.position.y=snap_ground_y(sactor.position,sactor.position.y)
 	ensure_face_blood(avatar).visible=true
 	toast="从二楼摔下！老师们亲自飞奔护教资，旁边同学开始起哄放假！"
 	timer=4.0
@@ -691,6 +736,11 @@ func door_visitor(door):
 
 func begin_school(id):
 	if id not in picker.students:return
+	chat.active_id=-1
+	chat.active_ttl=0.0
+	chat.engaged_id=-1
+	shi_kick_t=0.0
+	shi_kicker=null
 	fun_mode=true
 	if toilet_poop:toilet_poop.visible=true
 	senior_student=id
@@ -979,7 +1029,7 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.5.11"
+const VERSION="0.5.12"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
@@ -1572,7 +1622,7 @@ func daylight():
 		sun.directional_shadow_fade_start=0.82
 		sun.shadow_blur=1.85
 	sun.shadow_bias=.035
-	sun.shadow_normal_bias=1.28
+	sun.shadow_normal_bias=.92
 	sun.light_angular_distance=.55
 	land.set_shader_parameter("high_detail",0.0 if handheld else 1.0)
 	env.background_mode=Environment.BG_SKY
@@ -1662,7 +1712,7 @@ const ROUTES=[
 	["南门广场",-14,97,14,97],
 	["运动场",-162,-74,-162,-26],
 	["腾飞楼前",22,11,49,11],
-	["求真楼北侧",7,34,36,34],
+	["揽月楼前",8,36.4,35,36.4],
 	["揽月楼前",3,38,23,38],
 	["揽月楼前",10,39,34,39],
 	["腾飞楼前",3,9,27,9],
@@ -1750,8 +1800,8 @@ func sync_students():
 			actor.queue_free()
 	for id in active:
 		var r=ROUTES[id]
-		var src=Vector3(r[1],.055,r[2])
-		var dst=Vector3(r[3],.055,r[4])
+		var src=Vector3(r[1],.012,r[2])
+		var dst=Vector3(r[3],.012,r[4])
 		var actor=Player.new()
 		actor.shared_cache=char_cache
 		actor.index=id
@@ -2330,13 +2380,14 @@ func _physics_process(dt):
 		var kt=1.0-shi_kick_t/0.95
 		var lift=sin(PI*kt)
 		if shi_kicker:
-			shi_kicker.position.y=body.position.y+0.42*lift
+			shi_kicker.position.y=shi_kick_base_y+0.42*lift
 			shi_kicker.torso.rotation.x=0.24*lift
 			shi_kicker.limbs[0][0].rotation.x=1.55*lift
 			shi_kicker.limbs[1][1].rotation.x=-1.25*lift
 			if shi_kick_t<=0.0:
 				shi_kicker.torso.rotation.x=0.0
-				shi_kicker.position.y=body.position.y
+				shi_kicker.position.y=snap_ground_y(shi_kicker.position,shi_kick_base_y)
+				shi_kicker.animate(0.0,0.0,false)
 				shi_kicker=null
 		if kt>0.35 and kt<0.65:
 			body.velocity.x=shi_kick_dir.x*6.8
@@ -2416,7 +2467,8 @@ func _physics_process(dt):
 	elif v.length()>.01:
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
 	crouch_blend=move_toward(crouch_blend,1.0 if crouching else 0.0,dt*7.5)
-	avatar.position.y=0.0
+	var visual_ground_off:float=-0.042 if (body.is_on_floor() and absf(body.position.y-0.057)<0.025) else 0.0
+	avatar.position.y=visual_ground_off
 	avatar.rotation.x=0.0
 	avatar.torso.rotation=Vector3.ZERO
 	if school and body.is_on_floor() and fall_lie_t<=0.:
@@ -2574,7 +2626,7 @@ func _process(dt):
 				p[5].visible=not clean
 				continue
 			if rescue_t>0.0 and rescue_teachers.has(p[0].index):
-				# 老师本人亲自狂奔围住安抚（绝无分身！）
+				# 老师本人亲自狂奔围住安抚（绝无分身、严格贴地防悬空！）
 				var ang:float=rescue_teachers[p[0].index]
 				var tp=body.position+Vector3(cos(ang)*1.95,0.0,sin(ang)*1.95)
 				var diff=tp-p[0].position
@@ -2583,7 +2635,9 @@ func _process(dt):
 				p[0].visible=true
 				p[0].rotation.x=0.0
 				if d>0.18:
-					p[0].position+=diff.normalized()*minf(d,8.0*dt)
+					var rdir:Vector3=diff.normalized()
+					var rstep:Vector3=escape_step(p[0].position,rdir,minf(d,8.0*dt))
+					p[0].position=rstep if rstep.distance_squared_to(p[0].position)>0.0001 else p[0].position+rdir*minf(d,4.0*dt)
 					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-diff.x,-diff.z),minf(1.0,dt*12.0))
 					p[0].animate(dt,7.8,false)
 				else:
@@ -2595,7 +2649,7 @@ func _process(dt):
 						arm[2].rotation.x=1.55+wv*arm[4]
 						arm[2].rotation.z=-arm[4]*0.25
 						arm[3].rotation.x=0.45
-				p[0].position.y=body.position.y
+				p[0].position.y=snap_ground_y(p[0].position,body.position.y)
 				p[5].text=Player.NAMES[p[0].index]+"：哎呀，别想不开！"
 				p[5].font_size=26
 				p[5].modulate=Color("ffe074")
@@ -2611,16 +2665,19 @@ func _process(dt):
 				p[0].visible=true
 				p[0].rotation.x=0.0
 				if sd>0.22:
-					p[0].position+=sdiff.normalized()*minf(sd,6.8*dt)
+					var sdir:Vector3=sdiff.normalized()
+					var sstep:Vector3=escape_step(p[0].position,sdir,minf(sd,6.8*dt))
+					p[0].position=sstep if sstep.distance_squared_to(p[0].position)>0.0001 else p[0].position+sdir*minf(sd,3.5*dt)
 					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-sdiff.x,-sdiff.z),minf(1.0,dt*10.0))
 					p[0].animate(dt,6.5,false)
-					p[0].position.y=body.position.y
+					p[0].position.y=snap_ground_y(p[0].position,body.position.y)
 				else:
 					var slv=body.position-p[0].position
 					p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-slv.x,-slv.z),minf(1.0,dt*10.0))
 					p[0].animate(dt,0.0,false)
 					# 欢呼跳跃 + 双手高举
-					p[0].position.y=body.position.y+absf(sin(elapsed*7.0+sang))*0.24
+					var s_ground_y:float=snap_ground_y(p[0].position,body.position.y)
+					p[0].position.y=s_ground_y+absf(sin(elapsed*7.0+sang))*0.24
 					for arm in p[0].limbs:
 						arm[2].rotation.x=2.65+sin(elapsed*11.0+sang)*0.18
 						arm[2].rotation.z=-arm[4]*0.22
@@ -2751,7 +2808,7 @@ func _process(dt):
 				if float(rd["t"])<=0.0:
 					npc_recoil.erase(p[0].index)
 				continue
-			if chat.is_talking_with(p[0].index) and p[0].index!=HANHAN_ID:
+			if not school and chat.is_talking_with(p[0].index) and p[0].index!=HANHAN_ID:
 				if _npc_custom_tag.get(p[0].index,false):
 					p[5].text=Player.NAMES[p[0].index]
 					p[5].font_size=52
@@ -2789,11 +2846,11 @@ func _process(dt):
 						var right_v:=Vector3(cos(niu_yaw),0.0,-sin(niu_yaw))
 						var back_v:=Vector3(sin(niu_yaw),0.0,cos(niu_yaw))
 						var goal_p:Vector3=niu_pos+right_v*0.80+back_v*0.42
-						goal_p.y=niu_pos.y
+						goal_p.y=snap_ground_y(goal_p,niu_pos.y)
 						var cur_hp:Vector3=p[0].position
 						var diff_n:Vector3=goal_p-cur_hp
 						var flat_d:float=Vector2(diff_n.x,diff_n.z).length()
-						if flat_d>18.0 or absf(niu_pos.y-cur_hp.y)>2.2:
+						if flat_d>18.0 or absf(goal_p.y-cur_hp.y)>2.2:
 							p[0].position=goal_p
 							p[0].rotation.y=niu_yaw
 							p[0].animate(dt,0.0,false)
@@ -2801,12 +2858,12 @@ func _process(dt):
 							var fspd:float=clampf(flat_d*2.5,1.55,6.8)
 							var fdir:Vector3=Vector3(diff_n.x,0.0,diff_n.z).normalized()
 							var next_p:Vector3=escape_step(cur_hp,fdir,minf(flat_d,fspd*dt))
-							next_p.y=lerpf(cur_hp.y,niu_pos.y,minf(1.0,dt*8.0))
+							next_p.y=lerpf(cur_hp.y,snap_ground_y(next_p,goal_p.y),minf(1.0,dt*10.0))
 							p[0].position=next_p
 							p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdir.x,-fdir.z),minf(1.0,dt*9.0))
 							p[0].animate(dt,fspd,false)
 						else:
-							p[0].position.y=lerpf(cur_hp.y,niu_pos.y,minf(1.0,dt*8.0))
+							p[0].position.y=lerpf(cur_hp.y,goal_p.y,minf(1.0,dt*10.0))
 							p[0].rotation.y=lerp_angle(p[0].rotation.y,niu_yaw-0.18,minf(1.0,dt*6.0))
 							p[0].animate(dt,0.0,false)
 						var cam_d_h:float=(p[0].position as Vector3).distance_to(body.position)
@@ -2825,11 +2882,15 @@ func _process(dt):
 					if intent=="witness_scared":
 						var away_dir:Vector3=(-fdiff).normalized() if fdiff.length_squared()>0.01 else Vector3.FORWARD
 						if fdiff.length()<8.5:
-							p[0].position=escape_step(p[0].position,away_dir,minf(0.35,3.2*dt))
+							var esc_p:Vector3=escape_step(p[0].position,away_dir,minf(0.35,3.2*dt))
+							esc_p.y=snap_ground_y(esc_p,p[0].position.y)
+							p[0].position=esc_p
 							npc_speed=3.4
+							# 正向奔跑远离冲突点，彻底杜绝倒着跑
+							p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-away_dir.x,-away_dir.z),minf(1.0,dt*10.0))
 						else:
 							npc_speed=0.0
-						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdiff.x,-fdiff.z),minf(1.0,dt*10.0))
+							p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdiff.x,-fdiff.z),minf(1.0,dt*8.0))
 						want_tag_col=Color("ffd080")
 					else:
 						npc_speed=0.0
@@ -2853,14 +2914,12 @@ func _process(dt):
 					p[0].rotation.y=lerp_angle(p[0].rotation.y,scan_yaw,minf(1.0,dt*3.8))
 					npc_speed=0.0
 				elif intent=="greet_player":
-					# 玩家从前方自然路过时放慢脚步，保持在安全路径上微微偏头轻招手致意
-					var sampled_g=chat.advance_route(npc_id,dt,p[4],p[1],p[2],p[3],0.45)
-					p[0].position=sampled_g[0]
+					# 玩家从前方自然路过时原地驻足转身轻招手致意，杜绝一边往前走一边扭头倒走/横走
 					var to_pl:Vector3=body.position-p[0].position
 					to_pl.y=0.0
 					if to_pl.length_squared()>0.04:
 						p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-to_pl.x,-to_pl.z),minf(1.0,dt*7.5))
-					npc_speed=0.95
+					npc_speed=0.0
 					want_tag_text=bb.intent_label
 					want_tag_col=Color("ffeaa0")
 				else:
@@ -2878,6 +2937,7 @@ func _process(dt):
 							if off_len>0.02:
 								var cand:Vector3=escape_step(base_pos,steer_off.normalized(),off_len)
 								if cand.distance_squared_to(base_pos)>0.0004:
+									cand.y=snap_ground_y(cand,base_pos.y)
 									safe_pos=cand
 					p[0].position=safe_pos
 					var target_yaw:float=atan2(-d.x,-d.z)

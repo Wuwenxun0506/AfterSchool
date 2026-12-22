@@ -67,7 +67,7 @@ func update(d,delta):
 	if d.minute<390.:
 		patrol.at_desk=false
 		patrol.task="揽月楼前"
-		patrol.position=Vector3(28.4,.06,36.)
+		patrol.position=Vector3(28.4,.012,36.)
 		patrol.speed=0.
 		patrol.yaw=PI+.42*sin(d.minute*.54)
 		return
@@ -186,21 +186,31 @@ func watch(g,dt):
 						patrol.position=wp
 						hunt_path.pop_front()
 					else:
-						# 水平段做防穿墙尝试，跨楼层楼梯段直接沿真实楼梯折线走
+						# 水平段严格做防穿墙步进与贴地，绝不强行穿墙飞出走廊悬空；跨楼层楼梯段沿真实楼梯折线走
 						if absf(wdiff.y)<0.25:
 							var wdir=Vector3(wdiff.x,0.0,wdiff.z).normalized()
-							var stepped=g.escape_step(patrol.position,wdir,minf(0.42,wstep))
-							if stepped.distance_squared_to(patrol.position)>0.00005:
-								patrol.position=stepped
+							var step_ok=false
+							for turn in [0.0,0.48,-0.48,0.95,-0.95]:
+								var td=wdir.rotated(Vector3.UP,turn)
+								var stepped=g.escape_step(patrol.position,td,minf(0.42,wstep))
+								if stepped.distance_squared_to(patrol.position)>0.00005:
+									stepped.y=g.snap_ground_y(stepped,patrol.position.y)
+									patrol.position=stepped
+									patrol.yaw=lerp_angle(patrol.yaw,atan2(-td.x,-td.z),minf(1.0,dt*10.0))
+									step_ok=true
+									break
+							if not step_ok:
+								# 遇到实墙阻挡时立即丢弃卡住航点重寻路，绝不穿墙悬空
+								hunt_path.clear()
+								patrol.speed=0.0
 							else:
-								patrol.position+=wdiff/wd*wstep
-							patrol.yaw=lerp_angle(patrol.yaw,atan2(-wdir.x,-wdir.z),minf(1.0,dt*10.0))
+								patrol.speed=5.0
 						else:
 							patrol.position+=wdiff/wd*wstep
 							var hd=Vector3(wdiff.x,0.0,wdiff.z)
 							if hd.length()>0.05:
 								patrol.yaw=lerp_angle(patrol.yaw,atan2(-hd.x,-hd.z),minf(1.0,dt*10.0))
-						patrol.speed=5.0
+							patrol.speed=5.0
 				else:
 					# 到达最后目击点附近左右张望搜寻
 					patrol.speed=0.0
@@ -258,7 +268,7 @@ func catch_fight(g):
 	if v.length()>3.2:
 		var dir=Vector3(v.x,0,v.z).normalized()
 		if dir.length()<0.1:dir=Vector3.FORWARD
-		patrol.position=g.body.position-dir*1.45
+		patrol.position=g.find_safe_actor_pos(g.body.position,-dir,1.45)
 		v=g.body.position-patrol.position
 	target=Vector3(v.x,0,v.z)
 	patrol.yaw=atan2(-target.x,-target.z)

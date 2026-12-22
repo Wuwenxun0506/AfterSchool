@@ -24,7 +24,7 @@ func test():
 		touch(0,661,578,false)
 	touch(0,240,522,true)
 	touch(0,240,522,false)
-	home_ok=home_ok and game.picker.senior and game.picker.visible and game.picker.page.size()==24
+	home_ok=home_ok and game.picker.senior and game.picker.visible and game.picker.page.size()==25
 	var card=game.picker.slot(29).get_center()
 	touch(0,card.x,card.y,true)
 	touch(0,card.x,card.y,false)
