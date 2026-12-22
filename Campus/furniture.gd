@@ -1,6 +1,7 @@
 extends RefCounted
 
 var seats=[]
+var class_seats={}
 var reserved=[]
 var dorms=[]
 var choices=[]
@@ -21,6 +22,12 @@ func load_layout(data):
 	for groups in data[8].values():
 		for group in groups:
 			for p in group:
+				if p[0]< -58 and p[2]>62 and p[2]<114:
+					var level=roundi(p[1]/3.6)
+					if not class_seats.has(level):class_seats[level]=[]
+					var along=p.size()==4
+					var seat=Vector3(p[0],p[1],p[2])+(Vector3.BACK if along else Vector3.RIGHT)*.493
+					class_seats[level].append([seat,"坐下",2 if along else 1])
 				if abs(p[1]-3.66)<.02 and -6<p[0] and p[0]<26.96 and 21<p[2] and p[2]<31:
 					seats.append(Vector3(p[0]+.493,p[1],p[2]))
 
@@ -34,6 +41,15 @@ func nearby(p):
 			if at in reserved:continue
 			if (p.x<10.5)==(at.x<10.5) and at.distance_to(p)<2.15:
 				choices.append([at,"坐下",1])
+		choices.sort_custom(func(a,b):return p.distance_squared_to(a[0])<p.distance_squared_to(b[0]))
+	elif p.x< -58 and p.z>62 and p.z<114:
+		for option in class_seats.get(roundi(p.y/3.6),[]):
+			var seat=option[0]
+			if seat.distance_to(p)>2.15:continue
+			if option[2]==2:
+				if p.z<62.6 or p.z>92.4 or (p.x>-113.65 and p.x<-110.35) or (seat.x<-112)!=(p.x<-112):continue
+			elif p.z<103.6 or (p.x<-104)!=(seat.x<-104) or (p.x<-83)!=(seat.x<-83) or p.x>-68:continue
+			choices.append(option)
 		choices.sort_custom(func(a,b):return p.distance_squared_to(a[0])<p.distance_squared_to(b[0]))
 	elif p.z< -70 and p.x> -58:
 		for r in dorms:
@@ -105,7 +121,7 @@ func pose(g,dt):
 	var eye
 	if sitting():
 		a.seated_dress(true)
-		a.global_transform=Transform3D(Basis(Vector3.UP,PI*.5),target+Vector3(.036,-.233,0))
+		a.global_transform=Transform3D(Basis(Vector3.UP,0. if side==2 else PI*.5),target+(Vector3(0,-.233,.036) if side==2 else Vector3(.036,-.233,0)))
 		for arm in a.limbs:
 			arm[0].rotation.x=1.20
 			arm[1].rotation.x=-1.20
@@ -124,7 +140,7 @@ func pose(g,dt):
 		elif g.school and g.school.life.buddy>=0:
 			a.torso.rotation.y=.49 if g.school.group.places[g.school.life.buddy].z>target.z else -.49
 		elif g.school and g.school.studying and g.school.self_study():g.school.write(a)
-		focus=target+Vector3(-.16,.96,0)
+		focus=target+(Vector3(0,.96,-.16) if side==2 else Vector3(-.16,.96,0))
 		eye=target+Vector3(.0,1.27,0.)
 	else:
 		a.global_transform=Transform3D(Basis(Vector3.RIGHT,PI*.5-.112).scaled(Vector3.ONE*.93),target+Vector3(0,.177,-.89))
@@ -141,9 +157,9 @@ func pose(g,dt):
 			g.camera.rotation=Vector3(-1.1,PI*.5+angle,0)
 			return
 		g.camera.position=eye
-		g.camera.rotation=Vector3(look if sitting() else 1.32+look,PI*.5+angle if sitting() else angle,0)
+		g.camera.rotation=Vector3(look if sitting() else 1.32+look,(0. if side==2 else PI*.5)+angle if sitting() else angle,0)
 		return
 	var offset=Vector3(.52,.566,2.06 if target.z<28 else -2.06) if sitting() else Vector3(-side*1.98,.48 if kind=="下铺" else 1.03,0)
-	offset=offset.rotated(Vector3.UP,angle)+Vector3.UP*look
+	offset=offset.rotated(Vector3.UP,angle-(PI*.5 if sitting() and side==2 else 0.))+Vector3.UP*look
 	g.camera.position=focus+offset
 	g.camera.look_at(focus)

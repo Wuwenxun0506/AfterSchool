@@ -110,7 +110,7 @@ func wrap_lines(s:String,max_chars:int=26)->Array:
 	var cur=""
 	for i in range(s.length()):
 		cur+=s[i]
-		if cur.length()>=max_chars:
+		if cur.length()>=max_chars and (i+1==s.length() or not "，。！？、；：”）…".contains(s[i+1])):
 			out.append(cur)
 			cur=""
 	if cur!="":out.append(cur)
@@ -124,7 +124,7 @@ func button_key(pt):
 	if game.home_panel==2:
 		if DONATE_BACK.has_point(pt) or not Rect2(340,64,600,592).has_point(pt):return KEY_BACKSPACE
 		return KEY_NONE
-	if REST.has_point(pt) and (game.in_restroom() or game.houzi_run or game.in_playground() or game.chat.nearest_id>=0):return KEY_E
+	if REST.has_point(pt) and (game.in_restroom() or game.near_water() or game.houzi_run or game.in_playground() or game.chat.nearest_id>=0):return KEY_E
 	if game.home:
 		for i in MODES.size():
 			if MODES[i].has_point(pt):return KEY_1+i
@@ -219,7 +219,7 @@ func chart():
 	for i in range(1,21):draw_line(Vector2(88,111+i*26),Vector2(897,111+i*26),Color("9acdc214"))
 	block(-38,-42.5,328,169,"f3eedb",9)
 	block(-5,78,262,88,"f3eedb",6)
-	for r in [[-91,12.5,58,8],[14,13,152,10],[86,20,8,15],[104,24.5,36,6],[-5,41,241,9],[-4,-14,242,9],[0,-65,244,8],[-56,-96,108,7],[82,-107,15,37],[62,-95.5,42,5],[60,-42,9,166],[-63,-4,9,234],[-105,-46,8,124],[-63,80,4,21],[-74,90,24,4],[-51,69.5,29,4]]:
+	for r in [[-91,12.5,58,8],[14,13,152,10],[86,20,8,15],[104,24.5,36,6],[-5,41,241,9],[-4,-14,242,9],[0,-65,244,8],[-56,-96,108,7],[82,-107,15,37],[62,-95.5,42,5],[60,-42,9,166],[-63,-27.5,8,190],[-105,-46,8,124],[-63,80,5,24],[-74,90,24,4],[-51,69.5,29,4]]:
 		stripe(r[0],r[1],r[2]+1,r[3]+1,"fff6e6")
 		stripe(r[0],r[1],r[2],r[3],"9cacab")
 	for x in range(-53,55,6):stripe(x,13,3,.73,"fff7cb")
@@ -292,7 +292,9 @@ func chart():
 		var point=project(t[0],t[1])
 		map_tree(point,4.2)
 	stripe(0,41,109,1.23,"f4d25f")
-	stripe(-48,56.76,1.39,20.5,"324846")
+	block(-115.75,95.5,7.5,6,"c19a72")
+	block(-63,69.5,2.2,2.2,"608840")
+	stripe(-48,64.89,1.39,4.28,"324846")
 	stripe(-48,94,1.39,44,"324846")
 	stripe(-51,69.5,11,2.62,"c59d67")
 	block(28,-95.5,57.4,15,"e8cd9e")
@@ -320,7 +322,7 @@ func chart():
 		stripe(x,z-d*.5+.4,w-1,.64,"ffdaa9")
 		for i in range(int(w/6)):
 			stripe(x-w*.5+3+i*6,z+d*.5-1.59,3,1.16,"ffe7ad")
-	for r in [[0,58,"求真楼"],[0,26,"揽月楼"],[0,-3,"腾飞楼"],[0,-41,"博闻楼"],[-83,-40,"西餐厅"],[90,-41,"东餐厅"],[-32,-82,"女生公寓"],[28,-79.75,"男生公寓 · 南楼"],[28,-111.25,"男生公寓 · 北楼"],[28,-95,"小院"],[82,-121,"北门"],[108,-3,"澡堂"],[108,12.5,"东厕"],[-97.8,25.5,"西厕"],[-89,102,"致远楼"],[-85,53,"实验楼"],[91,34,"敬业楼"],[78,48,"笃行楼"]]:
+	for r in [[0,58,"求真楼"],[0,26,"揽月楼"],[0,-3,"腾飞楼"],[0,-41,"博闻楼"],[-83,-40,"西餐厅"],[90,-41,"东餐厅"],[-32,-82,"女生公寓"],[28,-79.75,"男生公寓 · 南楼"],[28,-111.25,"男生公寓 · 北楼"],[28,-95,"小院"],[82,-121,"北门"],[108,-3,"澡堂"],[108,12.5,"东厕"],[-97.8,25.5,"西厕"],[-89,105,"志远楼"],[-85,53,"实验楼"],[91,34,"敬业楼"],[78,48,"笃行楼"]]:
 		var xy=project(r[0],r[1])
 		if r[2]=="西餐厅":xy.y-=18
 		label(xy.x-40,xy.y+3,r[2],13,Color("322f31"),80)
@@ -511,8 +513,8 @@ func _draw():
 	if absf(me.x)<=56 and me.y>=-8 and me.y<=4.4:place="腾飞楼"
 	if (44<=absf(me.x) and absf(me.x)<52 and me.y>=21 and me.y<33.24) or (48<=absf(me.x) and absf(me.x)<56 and me.y>=-8 and me.y<4.24):
 		place="教师办公室"
-	if me.x<-47 and me.y>64 and me.y<116:place="致远楼"
-	if me.x>=-47 and me.x<-34 and absf(me.y-69.5)<5:place="致远楼"
+	if me.x<-47 and me.y>64 and me.y<116:place="志远楼"
+	if me.x>=-47 and me.x<-34 and absf(me.y-69.5)<5:place="志远楼"
 	if me.x>=80 and me.x<=120 and me.y> -10 and me.y<21:place="公共澡堂" if me.y<4 else "东厕所"
 	if me.x> -110 and me.x< -74 and me.y>17 and me.y<34:place="西厕所"
 	if me.x>1 and me.x<57 and me.y< -69:place="男生公寓"
@@ -541,6 +543,7 @@ func _draw():
 	if me.x>70 and me.x<114 and me.y> -60 and me.y< -22:
 		place=["东餐厅 1F","东餐厅 2F","三楼礼堂"][clampi(floori((game.body.position.y+.1)/3.6),0,2)]
 	if game.in_restroom():place="卫生间"
+	if game.near_water():place="饮水间"
 	if game.school and game.school.office(game.body.position):place="年级办公室"
 	if game.school and game.school.in_class(game.body.position):place=game.school.class_name_text()
 	label(57,81,place,23)
@@ -610,39 +613,43 @@ func _draw():
 	if game.fun_mode:
 		var hp_col=MINT_DAY if game.player_hp>55 else (GOLD if game.player_hp>25 else Color("ff6b6b"))
 		var hp_x=26 if not game.school else 1064
-		var hp_y=212 if not game.school else 238
+		var hp_y=212 if not game.school else 284
 		card(hp_x,hp_y,190,38,DARK,12)
 		label(hp_x+12,hp_y+25,"生命 %d"%roundi(game.player_hp),14,hp_col)
 		card(hp_x+76,hp_y+14,102,10,Color("435d70"),5)
 		if game.player_hp>0.5:card(hp_x+76,hp_y+14,1.02*game.player_hp,10,hp_col,5)
 	if game.crouching:
-		var cy=(258 if game.fun_mode else 212) if not game.school else 284
+		var cy=(258 if game.fun_mode else 212) if not game.school else 330
 		var cx=26 if not game.school else 1064
 		card(cx,cy,188,34,DARK,10)
 		label(cx,cy+23,"蹲下中 · Ctrl 起身",14,MINT_DAY,188)
-	# 全体老师护教资安抚横幅 & 石主任逃课搜寻警告
+	# Reserve the top centre for the period and task. Stack transient alerts underneath.
+	var line_y=134 if game.school else 18
 	if game.rescue_t>0.0:
-		card(380,18,520,42,Color("a83232e6"),14)
-		label(380,46,"全体老师飞奔护教资中！同学千万别想不开！",18,GOLD,520)
+		card(380,line_y,520,42,Color("a83232e6"),14)
+		label(380,line_y+28,"全体老师飞奔护教资中！同学千万别想不开！",18,GOLD,520)
+		line_y+=50
 	elif game.school and game.school.director.hunting:
-		card(410,18,460,38,Color("8f2d2de0"),12)
-		label(410,43,"警告：迟到/逃课中！石主任正在全校找你！",16,GOLD,460)
-	# 交战目标 NPC 血条
+		card(410,line_y,460,38,Color("8f2d2de0"),12)
+		label(410,line_y+25,"警告：迟到/逃课中！石主任正在全校找你！",16,GOLD,460)
+		line_y+=46
 	if game.target_npc_ttl>0.0 and game.target_npc_id>=0:
 		var thp:float=float(game.npc_hp.get(game.target_npc_id,100.0))
-		card(490,22,300,40,DARK,12)
-		label(506,48,game.Player.NAMES[game.target_npc_id]+"  HP %d"%roundi(thp),15,GOLD)
-		card(648,37,126,10,Color("435d70"),5)
-		if thp>0.5:card(648,37,1.26*thp,10,Color("ff6b6b"),5)
-	# 自动换行对话气泡（完整显示长句子不截断）
+		card(490,line_y,300,40,DARK,12)
+		label(506,line_y+26,game.Player.NAMES[game.target_npc_id]+"  HP %d"%roundi(thp),15,GOLD)
+		card(648,line_y+15,126,10,Color("435d70"),5)
+		if thp>0.5:card(648,line_y+15,1.26*thp,10,Color("ff6b6b"),5)
+		line_y+=48
 	if game.chat.active_ttl>0.0 and game.chat.active_text!="":
 		var lines=wrap_lines(game.chat.active_name+"："+game.chat.active_text,27)
 		var bh=26+lines.size()*26
-		var by=72 if (game.target_npc_ttl>0.0 or game.rescue_t>0.0 or (game.school and game.school.director.hunting)) else 58
+		var by=532-bh if game.school else maxi(58,line_y)
 		card(320,by,640,bh,DARK,15)
 		for li in range(lines.size()):
 			label(336,by+30+li*26,lines[li],17,PAPER,608)
-	if game.in_restroom():
+	if game.near_water():
+		button(REST,"点击或按 E    接水",true)
+	elif game.in_restroom():
 		if not game.fun_mode:
 			button(REST,"点击或按 E    上厕所",true)
 		else:
@@ -650,8 +657,8 @@ func _draw():
 			var has_stall=(not in_pub) or game.toilet_poop.get_stall_at(game.body.position)>=0
 			button(REST,"点击或按 E    上厕所" if has_stall else "请走进蹲坑隔间再按 E",has_stall)
 	elif game.houzi_run:
-		card(460,18,360,36,DARK,12)
-		label(460,42,"猴子减肥 · %d m · 张旭：%s"%[roundi(game.houzi_dist),game.houzi_chant],15,GOLD,360)
+		card(460,line_y,360,36,DARK,12)
+		label(460,line_y+24,"猴子减肥 · %d m · 张旭：%s"%[roundi(game.houzi_dist),game.houzi_chant],15,GOLD,360)
 		button(REST,"点击或按 E    结束猴子减肥",true)
 	elif game.in_playground():
 		button(REST,"点击或按 E    召集猴子减肥跑步",true)
@@ -672,7 +679,7 @@ func _draw():
 		button(notice,"E    收集  ·  "+game.sites[game.nearest][0])
 	if game.started and me.x< -33 and me.x> -67 and absf(me.y-69.5)<3.1 and sin(game.yaw)>.51:
 		card(426,29,428,43,DARK)
-		label(426,57,"穿过铁门，沿浅色步道左转前往致远楼",17,PAPER,428)
+		label(426,57,"穿过铁门，沿浅色步道左转前往志远楼",17,PAPER,428)
 	if game.started and i==0 and me.y>114 and abs(me.x)<13.7:
 		card(461,29,358,43,DARK)
 		label(461,57,"从校名石左侧或右侧进入校园",17,PAPER,358)
@@ -748,15 +755,15 @@ func draw_notice_modals():
 		label(328,132,"更新公告栏",26,GOLD)
 		label(488,130,"放学以后  ·  "+game.VERSION,16,SOFT)
 		card(316,151,648,78,Color("20505b"),13)
-		label(336,182,"校园实景更新  ·  底层系统优化",20,GOLD)
-		label(336,211,"湖心亭、樱花广场与西厕通道实景焕新，全场景渲染性能与物理体验同步优化。",15,PAPER)
+		label(336,182,"志远楼开放  ·  和理亦非一起赶早读",20,GOLD)
+		label(336,211,"从铁门旁的小花坛走进长廊，去四层教学楼里找找新教室。",15,PAPER)
 		var logs=[
-			"【校园实景更新】湖心亭居中南北双向打通，新增清澈活水倒影、鹅卵石、荷花与小木船。",
-			"【校园实景更新】湖畔参天垂柳与湖东立体鲜花花坛焕新，操场门口建成大樱花树广场。",
-			"【校园实景更新】西厕门口改建丁字口通道，配绿化乔木、路灯与核心价值观宣传牌。",
-			"【校园实景更新】正南楼更名求真楼、西侧原求真楼更名致远楼，校园地图同步更新。",
-			"【底层系统优化】优化门体空间分区、模型缓存与远距动画调度，电脑与安卓运行更流畅。",
-			"【底层系统优化】修复人物脚步悬空、NPC 倒走穿墙与围墙翻越漏洞，补齐中文字库。"
+			"志远楼四层共开放 20 间教室。西翼两间大教室隔着宽走廊相对。",
+			"东端楼梯移到最左侧，原址改为独立的卫生间和饮水间。靠近水机接水。",
+			"会议大厅前道路拓宽，电话亭连成一排。三种玩法都能看到新校园。",
+			"新增可选角色理亦非。戴银色圆框眼镜，扎侧马尾，穿黑白拼色外套。",
+			"重回高三里，同学们提早分批出发，走得更快，路线和步速各不相同。",
+			"早读时间和任务分区显示，提醒与对话不再遮挡。地图配色也已统一。"
 		]
 		for i in logs.size():
 			var y=266+i*46
@@ -899,8 +906,8 @@ func draw_day():
 	label(679,63,d.clock(d.periods[d.slot][0])+"  –  "+d.clock(d.periods[mini(d.slot+1,d.periods.size()-1)][0]),18,GOLD,237)
 	label(372,103,d.hint(game.body.position),18,MINT_DAY if d.reading or d.in_class(game.body.position) else SOFT)
 	if game.timer>0:
-		card(430,143,420,49,DARK)
-		label(430,175,game.toast,19,GOLD,420)
+		card(430,318,420,49,DARK)
+		label(430,350,game.toast,19,GOLD,420)
 	if d.office(game.body.position) or d.leave_pass or not d.signed_by.is_empty():
 		card(26,321,215,43,DARK)
 		label(26,349,"假条   ·   可通行一次" if d.leave_pass else "假条签字   %d / 2"%d.signed_by.size(),17,GOLD,215)

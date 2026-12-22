@@ -95,7 +95,7 @@ def arch(x,y,z,w,h):
  for i in range(1,6):
   a=pi*i/6
   pipe((x,y+h,z+.1),(x+w/2*cos(a),y+h+w/2*sin(a),z+.1),.042,white,N=5)
-def building(x,z,w,d,l,name='',c=brick,story=3.6):
+def building(x,z,w,d,l,name='',c=brick,story=3.6,blank_west=False,blank_south=False):
  h=l*story;plan.append([x,z,w,d])
  box(x,h/2,z,w,h,d,c,True)
  box(x,h+.12,z,w+.64,.25,d+.64,cream)
@@ -108,7 +108,8 @@ def building(x,z,w,d,l,name='',c=brick,story=3.6):
   for s in [-1,1]:
    for i in range(n):
     X=x+w*((i+.5)/n-.5)
-    window(X,y,z+s*d/2,w/n*.62,1.81,s)
+    if not (blank_south and s==1):window(X,y,z+s*d/2,w/n*.62,1.81,s)
+   if blank_west and s==-1 and j==0:continue
    for i in range(max(1,int(d/5))):
     Z=z+d*((i+.5)/max(1,int(d/5))-.5)
     box(x+s*(w/2+.03),y,Z,.1,1.98,2.35,cream)
@@ -310,12 +311,12 @@ pad(0,122,272,12,'b2b0a8',.01)
 for x in range(-125,126,3):
  pad(x,122,.018,12,'938f88',.016)
 for z in range(118,129,2):pad(0,z,267,.023,'857d78',.017)
-for x,z,w,d in [(-91,12.5,58,8),(14,13,152,10),(86,20,8,15),(104,24.5,36,6),(0,41,244,9),(0,-14,242,8),(0,-66,244,7),(-56,-96,108,6),(60,-43,9,168),(-63,-4,8,237),(-10.4,82,94,9),(-105,-46,8,124)]:
+for x,z,w,d in [(-91,12.5,58,8),(14,13,152,10),(86,20,8,15),(104,24.5,36,6),(0,41,244,9),(0,-14,242,8),(0,-66,244,7),(-56,-96,108,6),(60,-43,9,168),(-63,-27.5,8,190),(-105,-46,8,124)]:
  pad(x,z,w,d,'f8e4be',.012);pad(x,z,w-.36,d-.36,'83878b',.014)
 for s in [-1,1]:pad(0,13+s*.185,108,.135,'ffd577',.023)
 for z in range(-115,113,7):
  for x in [60,-63]:
-  if x<0 or z<40:pad(x,z,.13,3,'ffdc80',.019)
+  if (x<0 and z<65) or z<40:pad(x,z,.13,3,'ffdc80',.019)
 # Gate, globe sculptures and entrance plaza
 pad(0,91,89,50,'d4c9ba',.023)
 for i in range(-11,12):
@@ -548,7 +549,7 @@ def shelter(s):
    box(x,1.29,47.77,.69,.064,.054,navy)
    hit(x,.58,48.42,.62,1.12,1.92)
 
-def public_phone(x,z):
+def public_phone(x,z,box=box,pipe=pipe):
  # Raised fascia, LCD, keypad, green handset and a loop of armoured cord.
  def B(dx,y,dz,w,h,d,c):box(x+dx,y,z+dz,w,h,d,c)
  B(0,1.639,-.102,.736,1.044,.228,'08764e')
@@ -569,28 +570,37 @@ def public_phone(x,z):
    return (x+.213-.37*t,1.311-.206*t-.278*sin(t*pi),z-.422-.088*sin(t*pi))
   pipe(cord(n),cord(n+1),.015,'263738',N=5)
 
-def phone_booths(bank,z):
- # Five open bays, facing the road (-Z). z is the face of the back panel.
- box(bank,1.48,z+.165,8.24,2.94,.29,'165947',True)
- box(bank,2.72,z-.69,8.34,.137,1.91,'19745e')
- box(bank,2.673,z-1.627,8.37,.205,.115,'09745d')
- box(bank,2.78,z-1.634,8.42,.052,.142,'cff0df')
- for i in range(11):
-  box(bank+(i-5)*.797,2.803,z-.69,.05,.05,1.83,'388f77')
- box(bank,.844,z-.24,8.16,.094,.598,'d3e2d4')
- hit(bank,.925,z-.183,8.17,1.85,.727)
- for j in range(5):
-  x=bank+(j-2)*1.62
-  public_phone(x,z)
-  box(x,2.644,z-.755,.88,.046,.17,'fffee0')
-  pad(x,z-.905,1.526,1.13,'c2cec4',.055)
- for j in range(6):
-  x=bank+(j-2.5)*1.62
-  box(x,1.35,z-.725,.079,2.60,1.58,'287763',True)
+def phone_booths(bank,z,count=5,spacing=1.62,west=False):
+ # Rotate the same booth components and their colliders onto a west-facing wall.
+ B,P,H,D=box,pipe,hit,pad
+ if west:
+  def B(x,y,u,w,h,d,c,solid=False):box(u,y,2*bank-x,d,h,w,c,solid)
+  def H(x,y,u,w,h,d):hit(u,y,2*bank-x,d,h,w)
+  def D(x,u,w,d,c,y):pad(u,2*bank-x,d,w,c,y)
+  def P(a,b,*args,**kwargs):
+   def pt(v):return (v[2],v[1],2*bank-v[0])
+   pipe(pt(a),pt(b),*args,**kwargs)
+ span=count*spacing
+ B(bank,1.48,z+.165,span+.14,2.94,.29,'165947',True)
+ B(bank,2.72,z-.69,span+.24,.137,1.91,'19745e')
+ B(bank,2.673,z-1.627,span+.27,.205,.115,'09745d')
+ B(bank,2.78,z-1.634,span+.32,.052,.142,'cff0df')
+ for i in range(count*2+1):
+  B(bank+(i-count)*(span-.13)/(2*count),2.803,z-.69,.05,.05,1.83,'388f77')
+ B(bank,.844,z-.24,span+.06,.094,.598,'d3e2d4')
+ H(bank,.925,z-.183,span+.07,1.85,.727)
+ for j in range(count):
+  x=bank+(j-(count-1)/2)*spacing
+  public_phone(x,z,B,P)
+  B(x,2.644,z-.755,.88,.046,.17,'fffee0')
+  D(x,z-.905,spacing-.094,1.13,'c2cec4',.055)
+ for j in (0,count):
+  x=bank+(j-count/2)*spacing
+  B(x,1.35,z-.725,.079,2.60,1.58,'287763',True)
   for side in (-1,1):
-   box(x+side*.044,1.71,z-.755,.019,1.29,1.39,'9ed0cf')
-  box(x,1.336,z-1.53,.097,2.55,.096,'daf1da')
-  box(x,.565,z-.745,.112,.084,1.56,'6baf99')
+   B(x+side*.044,1.71,z-.755,.019,1.29,1.39,'9ed0cf')
+  B(x,1.336,z-1.53,.097,2.55,.096,'daf1da')
+  B(x,.565,z-.745,.112,.084,1.56,'6baf99')
 
 office_passage()
 
@@ -660,7 +670,7 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
   slab(mid,rear-.11,height/2,width,.025,height,wall)
   rail(mid,front,.98,width-.10,front,.98,.046,oak)
   for a in (mid+.04,width-.1):rail(a,front,.06,a,front,.98,.043,trim)
-  hit(*pt(mid*1.5,front,.51),mid,.94,.09)
+  hit(*pt(mid*1.5,front,.51),.09 if along_x else mid,.94,mid if along_x else .09)
  else:
   for a in (.078,width-.078):
    slab(a,rear/2,height/2,.156,rear,height,wall,True)
@@ -706,7 +716,7 @@ def switchback_stair(x,z,width,depth,east=False,*,north=False,west=False,enclose
   if j==floors-1:
    # Guard the void where there is no next flight.
    if open_end:
-    hit(*pt(mid*.5,front-.06,y+.44),mid,.88,.12)
+    hit(*pt(mid*.5,front-.06,y+.44),.12 if along_x else mid,.88,mid if along_x else .12)
     for a in (.12,mid-.05):rail(a,front-.06,y,a,front-.06,y+.94,.042,trim)
    else:slab(mid*.5,front-.06,y+.44,mid,.12,.88,teal,True)
    rail(.15,front-.06,y+.94,mid,front-.06,y+.94,.064,oak)
@@ -774,11 +784,11 @@ def through_hall(z):
 
 # The three desk finishes share one set of dimensions. Write each mesh once,
 # then group its translations by classroom for frustum and distance culling.
-desk_batches=[defaultdict(list) for _ in range(3)]
+desk_batches=[defaultdict(list) for _ in range(6)]
 def school_desk(style):
  global model_key
  model_key='desk'+str(style)
- top,edge,steel=[('c59a74','75463d','96a69a'),('dec8a5','806756','a7ada3'),('cfbaa0','426e99','99a9ad')][style]
+ top,edge,steel=[('c59a74','75463d','96a69a'),('dec8a5','806756','a7ada3'),('cfbaa0','426e99','99a9ad')][min(style,2)]
  # The open book shelf and the seat face the writing board at negative X.
  box(0,.77,0,.49,.041,.686,edge)
  box(0,.794,0,.478,.018,.676,top)
@@ -798,7 +808,18 @@ def school_desk(style):
   box(.493,.034,s*.135,.292,.057,.047,'697778')
  box(.493,.183,0,.043,.037,.27,steel)
  model_key=None
-for style in range(3):school_desk(style)
+# Batch the books with the desks so every room can carry senior-class supplies.
+for style in range(6):
+ school_desk(style)
+ if style<3:continue
+ model_key='desk'+str(style)
+ for i in range(3+style%3):
+  box(-.064,.822+.043*i,-.187,.30,.038,.201,'f6edda')
+  box(-.064,.842+.043*i,-.187,.31,.007,.211,('436f99','c85742','639777')[(style+i)%3])
+ box(.02,.812,.116,.31,.014,.275,'fff9ef')
+ for n in range(6):box(-.09+n*.037,.82,.116,.006,.003,.2,'7a9495')
+ box(.034,.827,.29,.22,.009,.014,'224270')
+ model_key=None
 
 def teacher_station(B,H,L,depth):
  # The speaker faces towards increasing a. Keep the knees clear on the board side.
@@ -889,20 +910,40 @@ def staff_workspace(B,L,compact=False):
 
 
 
-def school_class(x,z,j,L,number,kind='教室'):
- # x is the west partition and z the gallery edge. Local b increases north.
+def school_class(x,z,j,L,number,kind='教室',orientation=0):
+ # Local a follows the teaching axis. b runs from the gallery to the windows.
  y=3.6*j+.06
  mid=L/2
+ long=orientation in (-1,1)
+ scale=.9 if long else 1.
+ def point(a,b,h):
+  if long:return (x+orientation*b*scale,y+h,z+a)
+  return (x+a,y+h,z+(b if orientation else -b))
+ def dims(w,d,t):return (d*scale,t,w) if long else (w,t,d)
  def B(a,b,h,w,d,t,c,solid=False):
-  box(x+a,y+h,z-b,w,t,d,c,solid)
+  box(*point(a,b,h),*dims(w,d,t),c,solid)
  def H(a,b,h,w,d,t):
-  hit(x+a,y+h,z-b,w,t,d)
+  hit(*point(a,b,h),*dims(w,d,t))
+ def detail(vertices,c,n):
+  if not orientation:return face(vertices,c,n)
+  coords=[point(u-x,z-v,h-y) for u,h,v in vertices]
+  if orientation in (2,-1):coords.reverse()
+  face(coords,c,(-orientation*n[2],n[1],n[0]) if long else (n[0],n[1],-n[2]))
  office=kind=='教师办公室'
  inset=1.58 if kind=='高三八班' else (2.38 if kind=='高三九班' else min(2.02,L*.16))
  grade=kind=='年级办公室'
  small=kind=='小教室'
  doors=[1.55] if grade else ([L-1.48] if small else [inset,L-inset])
- if office:
+ if orientation:
+  inset=2.25 if long else 1.75
+  doors=[inset,L-inset]
+  X,_,Z=point(L,10,0)
+  portals=[]
+  for a in doors:
+   u,_,v=point(a,-1/scale,0);U,_,V=point(a,1.2/scale,0)
+   portals.append([u,v,U,V])
+  rooms.append([min(x,X),min(z,Z),max(x,X),max(z,Z),j,'志远楼教室',portals])
+ elif office:
   direction=1 if x>0 else -1
   entry=x if direction>0 else x+L
   rooms.append([x,z-10,x+L,z+2.24,j,kind,[[entry-direction*1.2,z+1.06,entry+direction*1.2,z+1.06]]])
@@ -939,7 +980,7 @@ def school_class(x,z,j,L,number,kind='教室'):
    B(u,lining,sill+h/2,width,.012,h,plaster)
   for k in range(n):
    u=a-w/2+pitch*(k+.5)
-   panes.append([x+u,y+sill+h/2,z-b,span,h,.014])
+   panes.append([*point(u,b,sill+h/2),*dims(span,.014,h)])
    crossbar=sill+h*(.34 if outer else .74)
    for s in (-1,1):
     B(u+s*(span/2-.03),b,sill+h/2,.062,.139,h,frame)
@@ -1005,7 +1046,11 @@ def school_class(x,z,j,L,number,kind='教室'):
    B(a,.09,2.44,1.53,.32,.086,trim)
    B(a,.09,.007,1.42,.235,.014,'998e79')
   # Only the front (left, by the board) door of the two named rooms is marked.
-  if kind in ('高三八班','高三九班'):
+  if orientation:
+   for a in doors:
+    B(a,-.063,2.998,1.88,.124,.548,'25495a')
+    sign(*point(a,-.16/scale,2.998),str(number)+' 教室',.355,white,-90*orientation if long else 180)
+  elif kind in ('高三八班','高三九班'):
    B(inset,-.063,2.998,1.88,.124,.548,'25495a')
    sign(x+inset,y+2.998,z+.148,kind,.378,white)
  # Curtain fabric has vertical folds and is drawn into a narrow tie at the sill.
@@ -1018,7 +1063,7 @@ def school_class(x,z,j,L,number,kind='教室'):
   for k in range(8):
    t=k/8;u=(k+1)/8
    for high,low in zip(bands,bands[1:]):
-    face([vertex(t,*high),vertex(u,*high),vertex(u,*low),vertex(t,*low)],['334964','526c87','445d7a','283f5c'][k%4],(0,0,1))
+    detail([vertex(t,*high),vertex(u,*high),vertex(u,*low),vertex(t,*low)],['334964','526c87','445d7a','283f5c'][k%4],(0,0,1))
   B(a,9.62,1.49,.175,.137,.086,'a2b0bd')
  for s in (-1,1):curtain(margin+.34 if s==1 else L-.34,s)
  for k in (1,bays-1):
@@ -1050,7 +1095,7 @@ def school_class(x,z,j,L,number,kind='教室'):
  for k in range(3):B(.35,3.18+k*.21,1.023,.024,.13,.024,white)
  B(.238,8.35,2.762,.19,.38,.41,'d1cebd')
  B(.342,8.35,2.766,.033,.301,.293,frame)
- senior=kind in ('高三八班','高三九班')
+ senior=kind in ('高三八班','高三九班','教室','小教室','志远楼教室')
  if senior:
   # Front of the two senior rooms. Screen text is driven by the school clock.
   B(.301,5,1.805,.014,2.37,1.34,'182e4b')
@@ -1063,7 +1108,7 @@ def school_class(x,z,j,L,number,kind='教室'):
   for h,b,r in [(3.04,4.726,.084),(3.19,4.866,.029),(3.106,4.94,.029),(2.997,4.94,.029),(2.911,4.866,.029)]:
    pts=[(x+.201,y+h+r*cos(i*pi/5)*(1 if i%2==0 else .4),z-b+r*sin(i*pi/5)*(1 if i%2==0 else .4)) for i in range(10)]
    for i in range(0,10,2):
-    face([(x+.201,y+h,z-b),pts[i-1],pts[i],pts[i+1]],gold,(1,0,0))
+    detail([(x+.201,y+h,z-b),pts[i-1],pts[i],pts[i+1]],gold,(1,0,0))
   for side in (-1,1):
    B(.32,5+side*3.03,2.745,.2,.291,.35,'f1eee3')
    B(.43,5+side*3.03,2.745,.025,.23,.26,'34414a')
@@ -1077,17 +1122,20 @@ def school_class(x,z,j,L,number,kind='教室'):
  # Three pairs per row. The two cross aisles and both door lanes remain open.
  first=max(3.12,inset+.86)
  last=L-inset-1.22
- rows=min(11,round((last-first)/.98)+1)
+ rows=17 if long else min(11,round((last-first)/.98)+1)
  if small:first,rows=2.46,1
- step=(last-first)/max(1,rows-1)
- for group,b in enumerate((2.21,4.64,7.07)):
+ cross_aisle=1.25 if long else 0.
+ step=(last-first-cross_aisle)/max(1,rows-1)
+ for group,b in enumerate((1.87,4.61,7.35) if long else (2.21,4.64,7.07)):
   for r in range(rows):
-   a=first+r*step
+   a=first+r*step+(cross_aisle if r>=9 else 0.)
    for seat in range(2):
-    v=b+seat*.704
+    v=b+seat*.704/scale
     style=(number+group*3+seat+7*r+j)%11
     style=2 if style==0 else (1 if style<5 else 0)
-    if senior:
+    if kind in ('教室','小教室','志远楼教室'):
+     style=3+(r+seat+group+number)%3
+    elif senior:
      style=2
      rng=random.Random(int(1000*(x+a))+group*11+seat)
      def pile(cx,cz,h,n,w,d):
@@ -1102,8 +1150,8 @@ def school_class(x,z,j,L,number,kind='教室'):
      B(a+.049,v-.081,.809,.261,.359,.009,'fffdf2')
      for line in range(5):B(a+.122-line*.037,v-.073,.815,.004,.242,.003,'abb8c3')
      B(a+.086,v-.298,.812,.161,.014,.014,'244b6a')
-    desk_batches[style][(x,z,j)].append([round(x+a,4),round(y,3),round(z-v,4)])
-   H(a+.20,b+.352,.405,.91,1.392,.81)
+    desk_batches[style][(x,z,j)].append([*map(lambda q:round(q,4),point(a,v,0))]+([1] if long else []))
+   H(a+.20,b+.352/scale,.405,.91,1.392/scale,.81)
 
 
 
@@ -2086,7 +2134,7 @@ for x in [-61,59]:
 # 03 and 04. View from the west of the plaza, with the iron gate in line with the path.
 def west_boundary():
  x=-48
- for lo,hi in [(46.4,67.03),(71.97,115.92)]:
+ for lo,hi in [(62.75,67.03),(71.97,115.92)]:
   length=hi-lo
   mid=(lo+hi)/2
   count=ceil(length/3.44)
@@ -2116,126 +2164,199 @@ def west_boundary():
   for side in [-1,1]:
    X=x+.417*side
    box(X,1.751,z,.066,1.818,.562,'1a4547')
-   for k,ch in enumerate('致远楼'):sign(X+side*.054,2.242-k*.495,z,ch,.4,'ffdf95',90*side,1)
+   for k,ch in enumerate('志远楼'):sign(X+side*.054,2.242-k*.495,z,ch,.4,'ffdf95',90*side,1)
  # Single leaf fixed open, parked on the north edge, away from the walking line.
  for y in [.213,.455,1.846,2.112]:box(-50, y,67.55,3.99,.089,.079,'183c42')
  for j in range(19):box(-48.06-j*.215,1.17,67.55,.061,2.17,.058,'234047')
  box(-51.943,1.18,67.562,.127,2.24,.108,'143741')
  hit(-50,1.16,67.55,3.95,2.26,.127)
  pad(-48,69.51,1.5,3.776,'b4a89b',.05)
- pad(-53,69.5,27,3.73,'e0cdb2',.042)
- pad(-64,79.95,4.19,21.91,'e0cdb2',.043)
- pad(-74,90.5,24.1,4.29,'e0cdb2',.044)
- pad(-81,93,6.22,4.96,'e0cdb2',.046)
- for z in [67.94,71.06]:pad(-53,z,26.11,.13,'ab8b69',.053)
- for x in [-65.72,-62.28]:pad(x,80.02,.135,18.41,'ab8b69',.054)
- for z in [88.76,92.24]:pad(-72.51,z,19,.135,'ab8b69',.055)
+ # Continuous T junction and squared stone avenue. Stop the lane stripes before the turn.
+ pad(-53.5,69.5,23,4,'e0cdb2',.041)
+ pad(-63,79.75,5,24.5,'e0cdb2',.042)
+ pad(-74,90,22,4,'e0cdb2',.042)
+ pad(-81,95.25,5,6.5,'e0cdb2',.042)
+ for z in (67.76,71.24):pad(-51.38,z,18.24,.12,'ab8b69',.052)
+ for x,a,b in [(-65.25,67.75,88.25),(-60.75,71.25,91.75)]:
+  pad(x,(a+b)/2,.12,b-a,'ab8b69',.052)
+ for z,a,b in [(88.25,-84.75,-65.25),(91.75,-78.75,-60.75),(91.75,-84.75,-83.25)]:
+  pad((a+b)/2,z,b-a,.12,'ab8b69',.052)
+ for x in (-83.25,-78.75):pad(x,95.05,.12,6.6,'ab8b69',.052)
+ pad(-84.75,90,.12,3.62,'ab8b69',.052)
 
-def qiuzhen():
+def east_services(j):
+ # Looking south from the gallery: stairs on the left, water in the middle, WC on the right.
+ y=3.6*j+.06
+ tile='f5f3e9'; steel='637888'; mint='76b5ad'; ink='245a62'
+ def B(x,h,z,w,t,d,c,solid=False):box(x,y+h,z,w,t,d,c,solid)
+ B(-65,-.125,108.5,6,.25,10,'d6e1dc',True)
+ B(-65,3.414,108.5,6,.13,10,tile,True)
+ for x in (-64.5,-62):
+  B(x,1.7,108.5,.16,3.4,10,tile,True)
+  B(x,.53,108.5,.18,1.06,10,'bdd7d2')
+  B(x,.09,108.5,.19,.18,10,steel)
+ for i in range(1,12):B(-68+i*.5,.002,108.5,.012,.004,9.88,'a1bbb9')
+ for i in range(1,20):B(-65,.002,103.5+i*.5,5.94,.004,.012,'a1bbb9')
+ for x,w,name,c in [(-66.25,3.5,'卫生间',ink),(-63.25,2.5,'饮水间','256089')]:
+  glazed_wall(x,113.4,y,True,1,w,1,privacy=True,opening=w-.62)
+  for side in (-1,1):
+   B(x+side*(w+1.48)/4,1.68,103.6,(w-1.48)/2,3.36,.2,tile,True)
+   B(x+side*.738,1.22,103.58,.074,2.44,.28,c,True)
+   B(x+side*(w+1.48)/4,.45,103.48,(w-1.48)/2,.9,.07,'bdd7d2')
+  B(x,2.88,103.59,1.55,.96,.22,tile,True)
+  B(x,2.42,103.55,1.56,.096,.3,c)
+  B(x,2.93,103.39,1.98,.54,.116,c)
+  sign(x,y+2.93,103.317,name,.325,white,180)
+  for z in (105,108.3,111.6):B(x,3.29,z,.38,.09,1.46,'ffffe4')
+ # Screen, mirror, twin basins and two enclosed cubicles with sliding doors.
+ B(-66.89,1.1,105.93,2.15,2.2,.13,mint,True)
+ B(-66.89,2.21,105.93,2.22,.06,.16,ink)
+ B(-67.88,1.7,108.4,.08,1.13,3.08,steel)
+ B(-67.825,1.7,108.4,.04,1.04,2.99,'a9d5df')
+ B(-67.55,.79,108.4,.8,.16,3.14,tile,True)
+ for z in (107.68,109.12):
+  B(-67.57,.38,z,.38,.76,.52,'c3d3cf',True)
+  B(-67.53,.88,z,.55,.035,.85,steel)
+  B(-67.52,.90,z,.49,.03,.78,'bce3e9')
+  B(-67.78,1,z,.065,.34,.066,steel)
+  B(-67.66,1.15,z,.28,.067,.069,steel)
+  B(-67.53,1.1,z,.063,.14,.064,steel)
+ B(-66.25,1.09,111.99,.094,2.18,2.72,ink,True)
+ for x,side in [(-67.08,-1),(-65.42,1)]:
+  B(x+side*.53,1.06,110.62,.58,2.12,.11,mint,True)
+  B(x,2.18,110.62,1.67,.12,.16,ink)
+  B(x,.06,111.98,.66,.1,1.14,white)
+  B(x,.112,111.98,.33,.01,.92,steel)
+  B(x,1.07,113.06,.58,.57,.31,white)
+  B(x,.54,113.06,.087,.94,.085,steel)
+ # Refill stations on the side wall. The low trough drains into a slatted grate.
+ for z in (106.7,110.35):
+  B(-62.48,.45,z,.72,.90,2.86,'7992a3',True)
+  B(-62.46,1.25,z,.35,1.06,2.85,'c8d9e0')
+  B(-62.73,1.75,z,.54,.36,2.92,'215d82')
+  B(-62.73,1.96,z,.57,.075,2.97,'d5e8eb')
+  B(-62.65,.92,z,.56,.07,2.86,'2c4555')
+  for k in range(24):B(-62.7,.966,z-1.32+k*.115,.44,.018,.027,'c1d5dd')
+  for k,c in [(-.9,'62cfff'),(0,'68d293'),(.9,'fa8561')]:
+   B(-63.01,1.76,z+k,.04,.105,.26,c)
+   B(-62.81,1.48,z+k,.35,.09,.093,steel)
+   B(-62.96,1.416,z+k,.085,.2,.084,steel)
+   B(-62.96,1.32,z+k,.095,.055,.094,c)
+  sign(-63.032,y+1.745,z,'饮用水',.116,white,-90)
+
+def zhiyuan():
  # North facing facade seen from the alley south of the meeting hall.
- plan.append([-89,103,62,15])
+ plan.append([-89,106,62,15])
  plaster='f5e2c4';outer='bf705b';steel='53666f'
  for s in [-1,1]:
-  box(-89+s*30.86,7.2,103,.28,14.4,15,outer,True)
+  box(-89+s*30.86,7.2,106,.28,14.4,15,outer,True)
   for j in range(4):
-   box(-89+s*31,2+j*3.6,98.17,.112,2.06,2.37,cream)
-   box(-89+s*31.064,2+j*3.6,98.17,.047,1.88,2.19,'497e92')
- box(-89,7.2,110.37,62,14.4,.26,outer,True)
- box(-89,14.58,103,62.66,.395,15.55,cream,True)
- pad(-89,103,61.78,14.82,'907a6f',14.783)
+   box(-89+s*31,2+j*3.6,101.17,.112,2.06,2.37,cream)
+   box(-89+s*31.064,2+j*3.6,101.17,.047,1.88,2.19,'497e92')
+ for x,w in [(-101,6),(-60.1,3.8)]:box(x,7.2,113.37,w,14.4,.26,outer,True)
+ box(-89,14.58,106,62.66,.395,15.55,cream,True)
+ pad(-89,106,61.78,14.82,'907a6f',14.783)
  for j in range(4):
   y=3.6*j
   if j:
-   box(-89,y-.101,98.1,62,.305,5.22,plaster,True)
-   box(-89,y+1.79,95.705,62,3.6,.398,outer,True)
+   box(-89,y-.101,101.1,62,.305,5.22,plaster,True)
+   for lo,hi in [(-120,-107),(-104,-58)]:
+    box((lo+hi)/2,y+1.79,98.705,hi-lo,3.6,.398,outer,True)
   else:
-   pad(-89,98.03,61.88,5.17,'eddcbf',.071)
-   pad(-89,96.13,61.86,.135,'a18257',.079)
-   pad(-89,100,61.86,.135,'a18257',.079)
-   for x,w in [(-101.98,36.04),(-68.02,20.04)]:
-    box(x,1.803,95.705,w,3.6,.398,outer,True)
-  box(-89,y+3.494,95.408,62.21,.192,.332,'ad6152')
+   pad(-89,101.03,61.88,5.17,'eddcbf',.071)
+   pad(-89,99.13,61.86,.135,'a18257',.079)
+   pad(-89,103,61.86,.135,'a18257',.079)
+   for x in (-115,-109,-101,-97,-91,-85,-79,-73,-67,-61):
+    box(x,1.77,98.75,.43,3.54,.45,outer,True)
+    box(x,.21,98.75,.54,.42,.55,'8d766b')
+    box(x,3.24,98.75,.64,.35,.63,cream)
+  box(-89,y+3.494,98.408,62.21,.192,.332,'ad6152')
   for i in range(15):
    x=-117+i*4
-   if j or abs(x+81)>3.5:
-    window(x,y+1.97,95.495,2.73,1.895,-1,3)
-    box(x,y+1.97,95.947,2.94,2.067,.085,plaster)
-    box(x,y+1.97,96.014,2.69,1.83,.039,'7eb5c9')
-    box(x,y+2.33,96.038,2.71,.055,.035,white)
-    for k in [-.45,.45]:box(x+k,y+1.97,96.04,.049,1.86,.035,white)
-   window(x,y+1.97,110.501,2.65,1.97)
-   if i%2==1:box(x,y+3.287,98.12,2.86,.107,.283,'fffcd6')
-  # Real stairwells in the gaps at -101 and -65. The first floor corridor runs end to end.
-  for lo,hi in [(-119.8,-104),(-98,-68),(-62,-58.2)]:
-   box((lo+hi)/2,y+1.8,105.42,hi-lo,3.6,9.55,plaster,True)
-   box((lo+hi)/2,y+.422,100.62,hi-lo,.804,.17,'b3a690')
-   n=max(1,round((hi-lo)/4.35))
-   for k in range(n):
-    X=lo+(k+.5)*(hi-lo)/n
-    box(X-1.05,y+1.307,100.522,1.26,2.62,.161,'334853')
-    box(X-1.05,y+1.34,100.422,1.081,2.478,.09,'4c6f78')
-    box(X-1.05,y+1.908,100.355,.833,.865,.056,'abcbd1')
-    box(X-1.409,y+1.186,100.344,.086,.239,.065,'fbdba0')
-    box(X+.686,y+1.935,100.535,1.8,1.638,.165,white)
-    box(X+.686,y+1.935,100.425,1.67,1.504,.092,'507e90')
-    box(X+.686,y+1.935,100.368,.063,1.535,.063,white)
-    box(X+.686,y+2.187,100.368,1.67,.061,.063,white)
-  for x in [-101,-65]:
-   box(x,y+2.925,100.607,5.89,.624,.299,'286361')
-   sign(x,y+2.94,100.4,'楼 梯　 /　'+str(j+1)+' F',.38,white,180)
-   box(x,y+1.715,110.19,5.55,2.29,.18,'97bcc3')
-   for k in range(-2,3):box(x+k,y+1.715,110.051,.094,2.27,.09,cream)
-   box(x,y-.073,101.35,6,.252,1.36,'d7c8ad',j>0)
+   if j and x>=-101:
+    window(x,y+1.97,98.495,2.73,1.895,-1,3)
+    box(x,y+1.97,98.947,2.94,2.067,.085,plaster)
+    box(x,y+1.97,99.014,2.69,1.83,.039,'7eb5c9')
+    box(x,y+2.33,99.038,2.71,.055,.035,white)
+    for k in [-.45,.45]:box(x+k,y+1.97,99.04,.049,1.86,.035,white)
+   if x==-101:window(x,y+1.97,113.501,2.65,1.97)
+   if i%2==1:box(x,y+3.287,101.12,2.86,.107,.283,'fffcd6')
+  # Three full classrooms between and beside the two stairwells.
+  for n,(lo,hi) in enumerate([(-119.7,-104),(-98,-83),(-83,-68)]):
+   school_class(lo,103.5,j,hi-lo,103+100*j+n,'志远楼教室',2)
+  east_services(j)
+  for x,w in [(-101,6),(-60.1,3.8)]:
+   box(x,y+2.925,103.607,w-.11,.624,.299,'286361')
+   sign(x,y+2.94,103.4,'楼 梯　 /　'+str(j+1)+' F',.38,white,180)
+   box(x,y+1.715,113.19,w-.52,2.29,.18,'97bcc3')
+   if x>-70:window(x,y+1.97,113.501,w-.7,1.97)
+   for k in range(-2,3):box(x+k*(w-.6)/5,y+1.715,113.051,.094,2.27,.09,cream)
+   box(x,y-.073,104.35,w,.252,1.36,'d7c8ad',j>0)
    if j==3:
-    box(x+1.466,y+.581,102.024,2.95,1.164,.109,steel,True)
-    box(x+1.466,y+1.18,102.024,2.98,.091,.144,wood)
+    box(x+w*.25,y+.581,105.024,w*.5,1.164,.109,steel,True)
+    box(x+w*.25,y+1.18,105.024,w*.5,.091,.144,wood)
     continue
-   switchback(x,y+.053)
- # Canopy, inscription and two side doors held open against the reveals.
- box(-81,3.512,94.59,8.39,.315,2.705,cream)
- box(-81,3.511,93.197,8.43,.201,.103,'365653')
- box(-81,3.917,93.221,5.5,.969,.243,'963834')
- sign(-81,3.923,93.064,'致  远  楼',.73,'ffedb6',180,1)
- for s in [-1,1]:
-  x=-81+s*3.445
-  box(x,1.694,93.635,.346,3.382,.346,plaster,True)
-  box(x,.365,93.635,.5,.73,.506,'756352')
-  box(-81+s*2.868,1.641,96.367,.121,3.219,1.836,steel,True)
-  box(-81+s*2.866,1.697,96.341,.147,2.789,1.566,'71949d')
-  box(-81+s*2.867,1.37,97.076,.295,.67,.079,'f8d8a3')
- box(-81,3.147,95.546,5.926,.388,.2,'30525c')
- pad(-81,95.679,5.712,1.147,'866550',.092)
- for x in [-95,-72]:
-  box(x,1.788,95.223,3.51,1.581,.181,'1a6358')
-  for k in [-1,0,1]:
-   box(x+1.1*k,1.745,95.12,1.008,1.286,.091,'fff1cc')
-   for l in range(6):box(x+1.1*k,2.198-l*.141,95.05,.802,.038,.049,'bb6148' if l==0 else '897e75')
+   switchback(x,y+.053,w)
+ # Recessed west stair and north link to the adjoining classroom wing.
+ plan.append([-112,95.5,16,6])
+ box(-119.75,7.2,95.5,.5,14.4,6,outer,True)
+ box(-112,14.58,95.5,16.6,.395,6.13,cream,True)
+ box(-112,14.82,95.5,16,.17,6,'927570')
+ box(-115.75,7.2,98.49,8.5,14.4,.16,plaster,True)
+ box(-116,7.2,92.5,8,14.4,.16,plaster,True)
+ switchback_stair(-112,92.5,6,7.5,west=True,enclosed=True,open_end=True,floors=4)
+ for j in range(4):
+  y=j*3.6
+  box(-108,y-.066,95.5,8,.252,6,'e1ddd4',True)
+  box(-104.08,y+3.45,95.5,.35,.3,6.02,outer)
+  box(-108,y+3.35,95.5,2.1,.08,.32,'fff9db')
+  if j:glazed_wall(-104.1,95.5,y,False,1,6,2,facade=outer,opening=2.1)
 
-def switchback(x,y):
+def west_classrooms():
+ plan.append([-112,77.5,21.3,30])
+ box(-112,14.58,77.5,21.9,.395,30.1,cream,True)
+ pad(-112,77.5,21.3,30,'927570',14.79)
+ for j in range(4):
+  y=3.6*j
+  for side in (-1,1):
+   school_class(-112+side*1.65,62.5,j,30,101+100*j+(side==1),'志远楼教室',side)
+   box(-112+side*10.56,y+3.46,77.5,.39,.28,30,brick)
+  box(-112,y-.06,77.5,3.3,.24,30,'e6daca',True)
+  glazed_wall(-112,62.61,y,True,-1,3.3,1)
+  for z in range(65,93,4):box(-112,y+3.34,z,.32,.08,1.42,'fffbd9')
+  box(-112,y+3.46,62.56,21.3,.28,.36,brick)
+  for x in [-118.15,-105.85]:
+   box(x,y+1.8,62.48,9,3.6,.09,brick)
+   box(x,y+1.8,92.53,9,3.6,.08,brick)
+  # The return wall beside the stair narrows only at the very end of the gallery.
+  box(-109.3,y+1.8,92.59,2.1,3.6,.1,'f2e8d5',True)
+
+def switchback(x,y,w):
  # One staircase, ascending on the east flight and returning on the west flight.
- box(x,y+1.665,108.486,6,.27,3.474,'d7c8ad',True)
+ box(x,y+1.665,111.486,w,.27,3.474,'d7c8ad',True)
  for k in [0,1]:
-  X=x+1.5-3*k
-  a,b=(102,106.8) if k==0 else (106.8,102)
+  X=x+w*(.25-.5*k)
+  a,b=(105,109.8) if k==0 else (109.8,105)
   Y=y+k*1.8
-  stairs.append([X,2.989,a,b,Y,Y+1.8])
+  stairs.append([X,w/2-.011,a,b,Y,Y+1.8])
   for n in range(12):
    Z=a+(b-a)*(n+.5)/12
    H=Y+.15*(n+1)
-   box(X,H-.151,Z,2.989,.302,.403,'c0b7aa')
-   box(X,H-.009,Z,2.98,.02,.394,'eadbc5')
-   box(X,H+.003,Z+(.168 if k else -.168),2.974,.011,.045,'595a51')
+   box(X,H-.151,Z,w/2-.011,.302,.403,'c0b7aa')
+   box(X,H-.009,Z,w/2-.02,.02,.394,'eadbc5')
+   box(X,H+.003,Z+(.168 if k else -.168),w/2-.026,.011,.045,'595a51')
    if n%2==0:pole(x,H-.02,Z,1.001,.035,'6a7178')
   pipe((x,Y+.98,a),(x,Y+2.78,b),.061,wood)
- box(x,y+1.79,104.4,.083,3.58,4.753,'d9c8ac',True)
+ box(x,y+1.79,107.4,.083,3.58,4.753,'d9c8ac',True)
 
 west_boundary()
-qiuzhen()
+zhiyuan()
 
 
-building(-112,79,16,33,4)
-building(-83,77,25,17,2,'会议大厅')
+west_classrooms()
+building(-83,75,25,13,2,'会议大厅',blank_west=True)
 building(-85,54,31,15,3,'实 验 楼')
+phone_booths(75,-95.82,8,1.55,west=True)
 building(-115,53,22,12,4,'教师公寓','d59a7c')
 building(91,35,40,14,3,'敬 业 楼')
 building(111,52,12,20,2,'医 务 室')
@@ -2956,7 +3077,7 @@ rostrum()
 for z in range(-113,38,8):
  tree(-199,z,rand(6.1,9.3))
  if z%3==0 and abs(z+43)>22:lamp(-111,z);bench(-113,z)
-for x,z in [(-39,17),(37,17),(-42,-18),(45,-18),(-64,93),(76,-15)]:
+for x,z in [(-39,17),(37,17),(-42,-18),(45,-18),(76,-15)]:
  bench(x,z);lamp(x+2,z)
 
 # 博闻楼西侧空地三个校园户外健身器材（太极揉推器、三位扭腰器、双位太空漫步机）
@@ -3081,6 +3202,22 @@ for z in [-53.1,-28.9]:
   x=pick([rand(33.4,39.2),rand(44.8,50.6)])
   pipe((x,.08,z),(x+rand(-.25,.25),rand(.3,.74),z+rand(-.24,.24)),.046,'589e54',.008,4)
 round_beds=[]
+# A small circular planter centred between the two walking lanes.
+def entry_flowers(x,z):
+ pole(x,.05,z,.31,1.04,'b3664e',40)
+ pole(x,.36,z,.09,1.1,cream,40)
+ pole(x,.45,z,.025,.96,'674639',40)
+ round_beds.append([x,z,1.1,.45])
+ for r,n,c in [(0,1,'ffbd2c'),(.37,8,'fff9cc'),(.78,16,'f05669')]:
+  for i in range(n):
+   a=i*tau/n
+   X=x+r*cos(a);Z=z+r*sin(a);y=.92-r*.25
+   orb(X,.54,Z,.235,y-.59,.235,'47854a')
+   for k in range(5):
+    t=k*tau/5
+    orb(X+.082*cos(t),y,Z+.082*sin(t),.074,.042,.074,c,6,3)
+   orb(X,y+.032,Z,.061,.05,.061,gold,6,3)
+entry_flowers(-63,69.5)
 # East washroom forecourt. Keep the restaurant axis and the tap apron open.
 def east_garden():
  for x,z,h,pink in [(69.9,1.65,5.55,False),(75.15,5.65,5.2,True),(84.9,6.4,5.65,False),
@@ -3226,5 +3363,6 @@ with (out/'world.bin').open('wb') as f:
   for stream in (v,n,k,i):f.write(stream)
 (out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries,serving],ensure_ascii=False),encoding='utf8')
 print(len(parts),'chunks',sum(len(a[0])//12 for a in parts.values()),'vertices',len(solids),'colliders')
+
 
 

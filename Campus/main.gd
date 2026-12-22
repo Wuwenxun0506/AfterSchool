@@ -531,6 +531,16 @@ func apply_run_arms(actor,t:float):
 		arm[2].rotation.z=-side*0.18
 		arm[3].rotation.x=1.35+sw*side*0.18
 
+func near_water():
+	if not body or home or paused or map_on or furniture.active:return false
+	var p=body.position
+	return p.x> -64.37 and p.x< -62.9 and (absf(p.z-106.7)<1.5 or absf(p.z-110.35)<1.5) and p.y<11.2
+
+func drink_water():
+	toast="已接水，喝了一口温水"
+	timer=1.75
+	sound(1)
+
 func in_restroom():
 	if not body or home or paused or map_on or furniture.active:return false
 	for area in restrooms:
@@ -724,6 +734,16 @@ func furniture_input(key):
 		return true
 	return furniture.active and key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE]
 
+func commute_visitor(door):
+	if school and school.minute<390. and door.access==0:
+		var origin=door.closed_at
+		if (origin.z< -70 and origin.y<1.) or (absf(origin.z-31.)<.4 and absf(origin.y-3.66)<.3):
+			for id in school.group.nav_pos:
+				var pos=school.group.nav_pos[id]
+				if absf(pos.z-origin.z)<1.78 and absf(pos.x-origin.x)<.88 and absf(pos.y-origin.y)<1.:
+					return pos
+	return body.position
+
 func door_visitor(door):
 	if school and door.position.x>=-5 and door.position.x<35 and door.position.z>30 and door.position.z<32 and door.position.y<4:
 		var course=school.lessons_today
@@ -731,6 +751,7 @@ func door_visitor(door):
 		for staff in school.staff.values():
 			var offset=staff.position-door.position
 			if absf(offset.x)<1. and absf(offset.y)<1. and absf(offset.z)<1.8:return staff.position
+	if door is StaticBody3D and door.get_script()==preload("res://dorm_door.gd"):return commute_visitor(door)
 	return body.position
 
 
@@ -1018,7 +1039,7 @@ var sites=[
  ["东餐厅",92,-15,0,92,-20,"玻璃雨棚下"],
  ["博闻楼",0,-17,0,0,-25,"博闻楼正门前"],
  ["宿舍区",82,-87,0,60,-95.5,"北门道路两侧的男女生小院"],
- ["致远楼",-36,69.5,90,-81,90.5,"走过广场西边的铁栅栏门"]
+ ["志远楼",-36,69.5,90,-81,90.5,"走过广场西边的铁栅栏门"]
 ]
 # Additional views are independent of the numbered stamp collection.
 var lookouts=[
@@ -1029,7 +1050,7 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.5.12"
+const VERSION="0.5.16"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
@@ -1291,6 +1312,7 @@ func _ready():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	travel(5 if OS.get_cmdline_user_args().has("entrance") else 0)
 	if OS.get_cmdline_user_args().has("walk"):walk_check()
+	elif OS.get_cmdline_user_args().has("west"):check_west()
 	elif OS.get_cmdline_user_args().has("cast"):check_cast()
 	elif testing:verify()
 	else:show_home()
@@ -1327,7 +1349,7 @@ func add_desk_rows(mesh,groups):
 		batch.instance_count=group.size()
 		for i in group.size():
 			var p=group[i]
-			batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3(p[0],p[1],p[2])))
+			batch.set_instance_transform(i,Transform3D(Basis(Vector3.UP,-PI*.5) if p.size()==4 else Basis.IDENTITY,Vector3(p[0],p[1],p[2])))
 		var desks=MultiMeshInstance3D.new()
 		desks.multimesh=batch
 		desks.material_override=land
@@ -1467,8 +1489,20 @@ func read_campus():
 		wood_at(Vector3(entry[0]-.14*axis,.066,entry[1]),true,-axis*side,1.97,2.59,group)
 		restricted_zone(entry[0],entry[4],entry[0]+axis*24,entry[4]+side*axis*entry[5],0,entry[6],group)
 		if entry[5]>8:restrooms.append(privacy_zones.back()[0])
+	for level in 4:
+		var h=level*3.6+.06
+		for side in [-1,1]:
+			wood_at(Vector3(-66.25+side*.56,h,110.52),false,side,1.04,2.10)
+		restrooms.append(AABB(Vector3(-67.9,h-.12,110.72),Vector3(3.3,3.45,2.5)))
 	for room in rooms:
 		var base=room[4]*3.6+.06
+		if room[5]=="志远楼教室":
+			for d in room[6]:
+				var lateral=abs(d[0]-d[2])>1
+				if lateral:
+					var edge=room[2] if d[0]>d[2] else room[0]
+					wood_at(Vector3(edge+(.135 if d[0]>d[2] else -.135),base,d[1]),true,1 if d[1]<77 else -1,1.45,2.36)
+				else:wood_at(Vector3(d[0],base,room[1]-.134),false,1 if d[0]<(room[0]+room[2])*.5 else -1,1.45,2.36)
 		if room[5] in ["教室","小教室","高三八班","高三九班"]:
 			for d in room[6]:
 				wood_at(Vector3(d[0],base,room[3]+.134),false,1 if d[0]<(room[0]+room[2])*.5 else -1,1.45,2.36)
@@ -1719,12 +1753,14 @@ const ROUTES=[
 	["揽月楼前",-36,38,-11,38],
 	["教学区",60,15,60,32],
 	["运动场",-156,-72,-156,-24],
-	["牛牛身旁",-14,12.5,8,12.5]
+	["牛牛身旁",-14,12.5,8,12.5],
+	["志远楼前",-93,93,-68,93]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
 const V3_ROSTER="user://npc_roster_v3.json"
-const ROSTER_FILE="user://npc_roster_v4.json"
+const V4_ROSTER="user://npc_roster_v4.json"
+const ROSTER_FILE="user://npc_roster_v5.json"
 var npc_ids=[]
 func load_roster():
 	npc_ids=Player.ORDER.duplicate()
@@ -1746,6 +1782,8 @@ func load_roster():
 			raw=JavaScriptBridge.eval("window.readLegacyRoster()",true)
 	elif FileAccess.file_exists(ROSTER_FILE):
 		raw=FileAccess.get_file_as_string(ROSTER_FILE)
+	elif FileAccess.file_exists(V4_ROSTER):
+		raw=FileAccess.get_file_as_string(V4_ROSTER)
 	elif FileAccess.file_exists(V3_ROSTER):
 		v3=true
 		raw=FileAccess.get_file_as_string(V3_ROSTER)
@@ -1762,6 +1800,7 @@ func load_roster():
 	for id in saved:
 		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id):return
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
+	if not OS.has_feature("web") and not FileAccess.file_exists(ROSTER_FILE) and not valid.has(31):valid.append(31)
 	if not valid.has(WANG_ID):valid.append(WANG_ID)
 	if not valid.has(HANHAN_ID):valid.append(HANHAN_ID)
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
@@ -1962,7 +2001,7 @@ func mouse_captured():
 	return Input.mouse_mode==Input.MOUSE_MODE_CAPTURED
 
 func wants_capture():
-	if testing or handheld or not focused:return false
+	if testing or handheld or not focused or home:return false
 	return not (alt_free or available!="" or paused or map_on or picker.visible)
 
 func sync_mouse_mode(gesture=false):
@@ -2023,6 +2062,23 @@ func tap(at):
 	click.pressed=true
 	handle_action(click)
 
+func restore_desktop_window():
+	if testing or OS.get_name()!="Windows" or not is_inside_tree():return
+	var win=get_window()
+	if not win.has_focus():return
+	if win.mode==Window.MODE_MINIMIZED:
+		win.mode=Window.MODE_WINDOWED
+	if win.mode==Window.MODE_WINDOWED:
+		var area=DisplayServer.screen_get_usable_rect(win.current_screen)
+		if area.size.x<320 or area.size.y<240:return
+		var bounds=Rect2i(win.position,win.size)
+		var visible=area.intersection(bounds)
+		if visible.size.x<160 or visible.size.y<90 or bounds.position.y<area.position.y:
+			win.size=Vector2i(1280,720).min(area.size-Vector2i(32,80))
+			win.position=area.position+(area.size-win.size)/2
+	focused=true
+	sync_mouse_mode()
+
 func _notification(what):
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and handheld:
 		var back=InputEventKey.new()
@@ -2039,8 +2095,12 @@ func _notification(what):
 		if school and not paused and not map_on:menu(true)
 		clear_sprint()
 		started=false
-	if what==NOTIFICATION_APPLICATION_FOCUS_IN:
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN or what==NOTIFICATION_WM_WINDOW_FOCUS_IN:
 		focused=true
+		if OS.get_name()=="Windows":restore_desktop_window.call_deferred()
+		else:sync_mouse_mode()
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and OS.get_name()=="Windows":
+		focused=false
 		sync_mouse_mode()
 
 func _input(e):
@@ -2077,7 +2137,8 @@ func _input(e):
 		return
 	if e is InputEventMouseButton and mouse_captured():
 		if e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-			if in_restroom():use_restroom()
+			if near_water():drink_water()
+			elif in_restroom():use_restroom()
 			else:do_punch(-1)
 		elif e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
 			do_punch(1)
@@ -2121,6 +2182,9 @@ func handle_action(e):
 	if wash_left>0 and key not in [KEY_ESCAPE,KEY_H]:return
 	if key==SIT_KEY or (key==KEY_E and Input.is_key_pressed(KEY_CTRL) and (furniture.active or not furniture.choices.is_empty())):
 		if furniture_input(SIT_KEY):return
+	if key==KEY_E and near_water():
+		drink_water()
+		return
 	if key==KEY_E and in_restroom():
 		use_restroom()
 		return
@@ -2261,7 +2325,7 @@ func _step_door_item(item:Array,dt:float,group:int):
 	if kind==0:
 		door.advance(dt,door_visitor(door))
 	elif kind==1:
-		door.advance(dt,body.position)
+		door.advance(dt,commute_visitor(door))
 	else:
 		door.advance(dt,door_visitor(door),group)
 		if door.access and door.access!=group:
@@ -3165,7 +3229,7 @@ func check_changes():
 		"office to Lanyue": [[0,93],[0,58,.69],[0,41],[0,31],[0,20]],
 		"west phone booths": [[0,40],[-14.76,40],[-14.76,48.75],[-14.76,47.5],[-18,47.5],[-18,48.75]],
 		"phones": [[0,40],[20,40],[20,48.68],[29,48.68],[12,48.68]],
-		"west gate to both stairs": [[-35,69.5],[-64,69.5],[-64,90.5],[-81,90.5],[-81,98.4],[-65,98.4],[-101,98.4]],
+		"west gate to both stairs": [[-35,69.5],[-59,69.5],[-61,71.6],[-64,72],[-64,92.3],[-81,92.3],[-81,90.5],[-81,101.4],[-60.1,101.4],[-101,101.4]],
 		"track gate and table aisle": [[-104,-19],[-125,-19],[-125,27],[-155,27],[-155,8],[-155,-8],[-165,-8],[-165,-53],[-155,-53]],
 		"gym and gate exit": [[-187,29],[-175,27],[-125,27],[-125,-19],[-104,-19]],
 		"rostrum lectern":[[-137,-46],[-126.8,-46],[-121.3,-46,1.62],[-119.53,-46,1.81],[-119.53,-47.93,1.81],[-119.53,-43,1.81],[-118.18,-43,1.81],[-119.53,-43,1.81],[-119.53,-40,1.81],[-121.19,-40,1.62],[-126.8,-40],[-136,-40]],
@@ -3200,13 +3264,14 @@ func check_changes():
 		var entry=-43+3*side
 		var aisle=-43+8.15*side
 		paths["grandstand "+str(side)]=[[-127,entry],[-120.98,entry,1.62],[-120.98,aisle,1.62],[-112.97,aisle,4.14],[-112.97,-43+17*side,4.14],[-112.97,aisle,4.14],[-120.98,aisle,1.62],[-120.98,entry,1.62],[-127,entry]]
-	for x in [-65,-101]:
-		var points=[[x,98]]
+	for x in [-60.1,-101]:
+		var half=0.95 if x>-70 else 1.5
+		var points=[[x,101]]
 		for f in range(3):
-			points.append_array([[x+1.5,98,3.6*f],[x+1.5,108,3.6*f+1.8],[x-1.5,108,3.6*f+1.8],[x-1.5,98,3.6*f+3.6]])
+			points.append_array([[x+half,101,3.6*f],[x+half,111,3.6*f+1.8],[x-half,111,3.6*f+1.8],[x-half,101,3.6*f+3.6]])
 		for f in [2,1,0]:
-			points.append_array([[x-1.5,98,3.6*f+3.6],[x-1.5,108,3.6*f+1.8],[x+1.5,108,3.6*f+1.8],[x+1.5,98,3.6*f]])
-		paths["Qiuzhen staircase "+str(x)]=points
+			points.append_array([[x-half,101,3.6*f+3.6],[x-half,111,3.6*f+1.8],[x+half,111,3.6*f+1.8],[x+half,101,3.6*f]])
+		paths["Zhiyuan staircase "+str(x)]=points
 	for name in paths:
 		if name.begins_with("bath") or name.contains(" WC"):
 			body.position=Vector3(0,.1,40)
@@ -3642,7 +3707,7 @@ func verify():
 			 [Vector3(-57.89,2.18,65.3),Vector3(-47.4,1.81,70.4)],
 			 [Vector3(-69.34,2.14,88.15),Vector3(-82,2.32,95.9)],
 			 [Vector3(-81.5,1.8,98.75),Vector3(-64,1.96,99)],
-			 [Vector3(-65.55,1.68,96.73),Vector3(-65,1.7,104)],
+			 [Vector3(-65.55,1.68,99.73),Vector3(-65,1.7,104)],
 			 [Vector3(-61.11,3.27,-59.15),Vector3(-85,1.966,-87)],
 			 [Vector3(-83.71,26.11,-51.59),Vector3(-85,0,-91)],
 			 [Vector3(82,1.86,-91),Vector3(82,4.6,-123)],
@@ -3650,7 +3715,7 @@ func verify():
 			 [Vector3(61,2.61,-95.5),Vector3(23,4.49,-95.5)],
 			 [Vector3(28,59,-95.499),Vector3(28,0,-95.5)],
 			 [Vector3(-81,2.02,87.3),Vector3(-81,2.97,96.44)],
-			 [Vector3(-101,1.68,96.73),Vector3(-101,1.74,104)],
+			 [Vector3(-101,1.68,99.73),Vector3(-101,1.74,107)],
 			 [Vector3(91,2.3,3.5),Vector3(99.6,2.36,1.66)],
 			 [Vector3(-90,1.92,-58.69),Vector3(-90,2.19,-80)],
 			 [Vector3(10.2,2.42,39.4),Vector3(18.36,2.14,49.72)],
@@ -3707,4 +3772,109 @@ func verify():
 		print("SHOT ",i," ",OS.get_user_data_dir())
 	print("TEST FINISHED")
 	get_tree().quit()
+
+
+func check_mornings():
+	var group=school.group
+	var ok=true
+	for rate in range(school.SPEEDS.size()):
+		school.speed=rate
+		school.day=rate+1
+		school.slot=0
+		school.minute=360.
+		var arrivals={}
+		var last=360.
+		var first=390.
+		var dt=.18
+		while school.minute<389.95:
+			for p in students:
+				var id=p[0].index
+				if not group.places.has(id) or arrivals.has(id):continue
+				group.student(p[0],self,dt)
+				if group.nav_pos.has(id) and group.nav_pos[id].distance_to(group.places[id])<.1:
+					arrivals[id]=school.minute
+					first=minf(first,school.minute)
+					last=maxf(last,school.minute)
+			school.minute+=dt*school.SPEEDS[rate]
+		print("MORNING ",school.SPEEDS[rate]," ",arrivals.size(),"/",group.places.size()," arrival minutes ",first," to ",last)
+		if arrivals.size()!=group.places.size() or first>=last:ok=false
+	return ok
+
+func check_east_services():
+	var valid=true
+	for j in 4:
+		var y=j*3.6+.1
+		body.position=Vector3(-63.25,y,102)
+		body.velocity=Vector3.ZERO
+		for frame in 5:await get_tree().physics_frame
+		if not await walk_to(-63.25,106.7) or not near_water() or in_restroom():valid=false
+		if not body.test_move(body.global_transform,Vector3(-2,0,0)):valid=false
+		for q in [[-63.25,102],[-66.25,102],[-66.25,104.8],[-65.25,104.8],[-65.25,109.4]]:
+			if not await walk_to(q[0],q[1]):valid=false
+		for x in [-65.69,-66.81]:
+			if not await walk_to(x,109.4) or not await walk_to(x,112) or not in_restroom() or near_water():valid=false
+			if not await walk_to(x,109.4):valid=false
+		if abs(body.position.y-y)>.15:valid=false
+		print("EAST SERVICES ",j+1," ",valid)
+	return valid
+
+func check_west():
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	simulate=true
+	var ok=await check_switchback("WEST",95.5,-110.4,-118.25,1.5,true,4)
+	for level in range(4):
+		body.position=Vector3(-111.2,3.6*level+.09,97)
+		if not await walk_to(-111.2,85) or not await walk_to(-111.2,96) or not await walk_to(-105.5,96):ok=false
+		body.velocity=Vector3.ZERO
+		if not await walk_to(-105.5,101) or not await walk_to(-98,101) or abs(body.position.y-level*3.6)>.16:ok=false
+	for x in [-60.1,-101]:
+		var half=0.95 if x>-70 else 1.5
+		if not await check_switchback("INSIDE",x,101,111,-half,false,4):ok=false
+	if not await check_east_services():ok=false
+	var checked=0
+	for room in rooms:
+		if room[5]!="志远楼教室":continue
+		var y=room[4]*3.6+.1
+		for d in room[6]:
+			body.position=Vector3(d[0],y,d[1])
+			body.velocity=Vector3.ZERO
+			for frame in 5:await get_tree().physics_frame
+			if not await walk_to(d[2],d[3]) or not await walk_to(d[0],d[1]) or abs(body.position.y-y)>.17:ok=false
+			else:checked+=1
+	print("ZHIYUAN DOORS ",checked)
+	if checked!=40:ok=false
+	for route in [[[-121.6,78.35],[-114.6,78.35]],[[-109.4,78.35],[-102.3,78.35]],[[-113,91],[-113,64],[-111,64],[-111,91]],[[-98,94],[-111.2,94],[-111.2,90.25],[-116,90.25],[-106,90.25],[-111.2,90.25],[-111.2,96]],[[-63,73],[-63,97],[-64,97],[-64,88]],[[-97,69.9],[-97,80]],[[-17.9,48.6],[-11.6,48.6]],[[55,43],[61,43]],[[-42,69.5],[-59,69.5],[-61,71.6],[-64,72],[-64,90],[-81,90],[-81,101]],[[-58,69.5],[-61,67.6],[-66,67.6],[-68,69.5]],[[-98,68],[-98,82]],[[-51,48],[-45,48]],[[-64,88],[-81,88],[-81,101],[-102,101]],[[-64,92.4],[-81,92.4],[-81,101],[-65,101]],[[-100,65],[-100,86],[-98,86],[-62,86]]]:
+		if not await check_route(route):ok=false
+	if check_school_classes()!=0:ok=false
+	picker.open()
+	picker.respond(picker.hit(picker.STUDENT_TAB.get_center()))
+	picker.respond(picker.hit(picker.slot(31).get_center()))
+	if picker.choice!=31 or picker.preview.index!=31:ok=false
+	picker.respond(KEY_ENTER)
+	if avatar.index!=31:ok=false
+	print("CAST 31 ",Player.NAMES[avatar.index])
+	change_player(Player.ORIGINAL)
+	for mode in range(3):
+		home_panel=0
+		if mode<2:home_input(KEY_1 if mode==0 else KEY_2)
+		else:
+			begin_school(picker.students[0])
+			school_input(KEY_8)
+		var valid=(fun_mode==(mode!=0) and (school!=null)==(mode==2))
+		if not await check_route([[-98,94],[-111.2,94],[-111.2,90.25],[-116,90.25],[-107,90.25]]):valid=false
+		for floor_id in range(4):
+			var groups=furniture.class_seats.get(floor_id,[])
+			if groups.size()!=390:valid=false
+			for at in [Vector3(-118.15,3.6*floor_id+.06,75),Vector3(-105.85,3.6*floor_id+.06,75)]:
+				furniture.nearby(at)
+				if furniture.choices.is_empty():valid=false
+		print("ZHIYUAN MODE ",mode," ",valid)
+		if not valid:ok=false
+	if school:
+		if not check_mornings():ok=false
+		leave_school()
+	print("WEST CHECK ",ok)
+	get_tree().quit(0 if ok else 1)
+
 

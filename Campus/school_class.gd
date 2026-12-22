@@ -13,6 +13,19 @@ var last_minute=-1
 var nav_pos={}
 var nav_path={}
 var nav_goal={}
+var profiles={}
+var profile_day=-1
+var dorm_centres={}
+var rng=RandomNumberGenerator.new()
+
+func prepare_day(day):
+	if profile_day==day:return
+	profile_day=day
+	profiles.clear()
+	for id in places:
+		# Pick once a day. A fresh random offset every frame makes people jitter.
+		profiles[id]=[rng.randf_range(3.0,10.0),rng.randf_range(5.15,6.45),rng.randf_range(-1.48,1.48),rng.randf_range(0,TAU),rng.randf_range(384.5,388.5),rng.randf_range(-.37,.37)]
+
 
 const LANYUE_STAIRS=[
 	Vector3(28.36,.06,32.0),
@@ -129,7 +142,8 @@ func _ground_road_waypoints(from_p:Vector3,to_p:Vector3,lane_off:float)->Array:
 func build_commute_path(from_p:Vector3,to_p:Vector3,id:int)->Array:
 	var pts:Array=[]
 	var cur:=from_p
-	var lane_off:=(float(id%5)-2.0)*0.45
+	var lane_off:float=profiles[id][2] if profiles.has(id) else 0.
+	var drift:float=profiles[id][5] if profiles.has(id) else 0.
 	# 若起点在宿舍床铺上（y=0.73 或上铺 1.885），先原地落回宿舍地面走廊，杜绝离床飘浮穿墙
 	if cur.z<-68.0 and cur.y>0.25 and cur.y<2.5:
 		cur=Vector3(cur.x,.06,cur.z)
@@ -169,13 +183,37 @@ func build_commute_path(from_p:Vector3,to_p:Vector3,id:int)->Array:
 		pts.append(cur)
 	# 2. 目标在揽月楼二楼教室：先走地面干道到东楼梯再上楼进门洞
 	if to_lanyue_2f:
-		pts.append_array(_ground_road_waypoints(cur,Vector3(28.36,.012,38.0),lane_off))
+		if cur.z< -68.0 and dorm_centres.has(id):
+			# Walk down the room aisle to the door, then follow the dorm corridor.
+			var centre:Vector3=dorm_centres[id]
+			var east=centre.x>78
+			var hall=-81. if east else -79.75
+			pts.append(Vector3(centre.x,.06,cur.z))
+			pts.append(Vector3(centre.x,.06,hall))
+			if east:
+				pts.append(Vector3(82.+drift,.06,hall))
+				pts.append(Vector3(82.+drift,.012,-66.0))
+			else:
+				pts.append(Vector3(28.+drift,.06,hall))
+				pts.append(Vector3(28.+drift,.012,-95.5))
+				pts.append(Vector3(60.+lane_off,.012,-95.5))
+			pts.append(Vector3(60.+lane_off,.012,-66.))
+			pts.append(Vector3(60.+lane_off+drift,.012,-14.))
+			pts.append(Vector3(60.+lane_off,.012,39.8+lane_off))
+			pts.append(Vector3(28.36+drift,.012,39.8+lane_off))
+		else:
+			pts.append_array(_ground_road_waypoints(cur,Vector3(28.36,.012,38.0),lane_off))
 		for st in LANYUE_STAIRS:
-			pts.append(st)
-		var door_x:=12.88 if to_p.x>=10.5 else -4.42
-		pts.append(Vector3(door_x,3.66,32.0))
+			pts.append(st+Vector3(drift,0,0))
+		var door_x:float=(24.58 if to_p.x>18.75 else 12.88) if to_p.x>=10.5 else (8.92 if to_p.x>2.25 else -4.42)
+		pts.append(Vector3(door_x,3.66,32.1+drift))
 		if to_p.z<31.2:
 			pts.append(Vector3(door_x,3.66,30.2))
+			var aisle=29.9 if to_p.z>28.4 else (27.22 if to_p.z>26. else (24.79 if to_p.z>23.6 else 22.24))
+			var lane=door_x+.85 if door_x<0 else door_x
+			pts.append(Vector3(lane,3.66,29.95))
+			pts.append(Vector3(lane,3.66,aisle))
+			pts.append(Vector3(to_p.x,3.66,aisle))
 		pts.append(to_p)
 		return pts
 	# 3. 其余非揽月楼 2F 的高层目标（如 3~5 楼逃课）：石主任/同学仅走到该楼下安全地面守候，绝不空中穿楼板飞行
@@ -187,7 +225,7 @@ func build_commute_path(from_p:Vector3,to_p:Vector3,id:int)->Array:
 	pts.append_array(_ground_road_waypoints(cur,safe_goal,lane_off))
 	return pts
 
-func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:
+func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float,minute:float=-1.)->bool:
 	# 返回 true 表示正在物理步行赶路途中；返回 false 表示已走到目的地
 	if not nav_pos.has(id):
 		nav_pos[id]=target_p
@@ -212,7 +250,18 @@ func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float)->bool:
 		else:
 			nav_pos[id]=target_p
 			return false
-	var walk_spd=clampf(4.6*maxf(1.,speed_scale*2.2),4.2,11.5)
+	var profile=profiles.get(id,[0.,5.6,0.,0.,388.,0.])
+	var pace:float=profile[1]*(1.+.055*sin(a.clock*1.4+profile[3]))
+	var walk_spd=clampf(pace*maxf(1.,speed_scale*2.2),4.8,13.)
+	if minute>=360. and minute<390.:
+		# Re-evaluate when the player changes speed mid-walk, without skipping waypoints.
+		var remaining=0.
+		var prev:Vector3=cur
+		for pt in q:
+			remaining+=prev.distance_to(pt)
+			prev=pt
+		var budget=maxf(.1,(profile[4]-minute)/speed_scale)
+		walk_spd=maxf(walk_spd,remaining/budget)
 	var rem=walk_spd*dt
 	while not q.is_empty() and rem>0.0:
 		var nxt:Vector3=q[0]
@@ -296,6 +345,7 @@ func assign_beds(g):
 					center=rooms[gender].pop_front()
 					k=0
 				if own and center==origin:mates.append(id)
+				dorm_centres[id]=center
 				beds[id]=center+Vector3(1.38 if k%2 else -1.38,1.155 if k>=4 else 0.,1.16 if k%4>1 else -1.16)
 				g.furniture.reserved.append(beds[id]-Vector3.UP*.176)
 				k+=1
@@ -372,6 +422,7 @@ func student(a,g,dt):
 		nav_pos[id]=a.position
 		return
 	var sp_scale:float=d.SPEEDS[d.speed]
+	prepare_day(d.day)
 	if d.title() in d.BREAKS:
 		var cinfo=d.food.cafeteria_target(id,d)
 		if step_commute(a,id,cinfo[0],dt,sp_scale):return
@@ -386,13 +437,30 @@ func student(a,g,dt):
 		return
 	var n=d.food.numbers[id]
 	var t=d.minute-d.periods[d.slot][0]
+	if d.title()=="起床洗漱":
+		if t<profiles[id][0]:
+			var bed=beds[id]-Vector3(0,0,.89)
+			nav_pos[id]=bed
+			nav_goal[id]=bed
+			nav_path[id]=[]
+			a.position=bed
+			a.rotation.y=0.
+			a.rotation.x=PI*.5-.112
+			a.animate(dt,0.,false)
+			return
+		var desk=places[id]+Vector3(.036,0,0)
+		if step_commute(a,id,desk,dt,sp_scale,d.minute):return
+		a.position=desk
+		a.rotation.y=PI*.5+.09*sin(a.clock*.7+profiles[id][3])
+		a.animate(dt,0.,false)
+		return
 	if d.title()=="课间休息" and (n+d.day+d.slot)%3!=0:
 		var west=lanes[id][0]==0
 		var u=lanes[id][1]
 		var base=-4.42 if west else 12.88
-		var dest=base+.28+u*.965
-		var ratio=clampf(minf(t,10.-t)*.52,0.,1.)
-		var bp=Vector3(lerpf(base,dest,ratio),3.66,31.96+.34*(u%2))
+		var dest=base+.4+u*.94+profiles[id][5]
+		var ratio=clampf(minf(t-profiles[id][0]*.12,10.-t)*(.43+profiles[id][5]*.26),0.,1.)
+		var bp=Vector3(lerpf(base,dest,ratio),3.66,32.16+profiles[id][5])
 		if step_commute(a,id,bp,dt,sp_scale):return
 		a.position=bp
 		a.rotation.y=-PI/2. if t<2 else (PI/2. if t>8 else PI+.3*sin(a.clock))
@@ -407,12 +475,11 @@ func student(a,g,dt):
 		a.animate(dt,0.,false)
 		if d.life.buddy==id:a.torso.rotation.x=-.32
 		return
-	if d.title() in ["起床洗漱","午间自由活动","晚自习准备","下晚自习 · 回寝","午休"]:
-		var waking=d.title()=="起床洗漱"
+	if d.title() in ["午间自由活动","晚自习准备","下晚自习 · 回寝","午休"]:
 		var noon=d.title()=="午间自由活动"
 		var rest=d.title()=="午休"
-		var bedtime=rest or (not waking and t>(22. if noon else 19.)+n%5)
-		if bedtime or (waking and t<5+n%5):
+		var bedtime=rest or t>(22. if noon else 19.)+n%5
+		if bedtime:
 			var bp2=beds[id]-Vector3(0,0,.89)
 			if step_commute(a,id,bp2,dt,sp_scale):return
 			a.position=bp2
@@ -421,16 +488,15 @@ func student(a,g,dt):
 			a.animate(dt,0.,false)
 			return
 		var side=1 if n%2 else -1
-		var turn=waking
-		var u=clampf((t-(4+n%5 if waking else 0.))/19.,0.,1.)
-		var z=lerpf(-64.,37.,u if turn else 1.-u)
+		var u=clampf(t/19.,0.,1.)
+		var z=lerpf(-64.,37.,1.-u)
 		if noon:
 			z=lerpf(-36.,-64.,u)
 			side=1 if d.food.counters[(n*7+d.day+d.slot-1)%d.food.counters.size()][4] else -1
 		var wp=Vector3(side*(60.+1.22*(n%3-1)),.06,z-.85*floori(n/3.))
 		if step_commute(a,id,wp,dt,sp_scale):return
 		a.position=wp
-		a.rotation.y=PI if turn else 0.
+		a.rotation.y=0.
 		a.school_walk(dt,(28. if noon else 101.)/19.*sp_scale if u>0. and u<1. else 0.)
 		return
 	var seat_p=places[id]+Vector3(.036,0,0)
