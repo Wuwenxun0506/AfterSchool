@@ -62,7 +62,9 @@ var fun_mode=false
 var notice_seen=false
 var notice_wait=0.0
 const HOUZI_ID=4
+const NIUNIU_ID=7
 const WANG_ID=29
+const HANHAN_ID=30
 var houzi_run=false
 var houzi_dist=0.0
 var houzi_chant_t=0.0
@@ -1666,7 +1668,8 @@ const ROUTES=[
 	["腾飞楼前",3,9,27,9],
 	["揽月楼前",-36,38,-11,38],
 	["教学区",60,15,60,32],
-	["运动场",-156,-72,-156,-24]
+	["运动场",-156,-72,-156,-24],
+	["牛牛身旁",-14,12.5,8,12.5]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
@@ -1710,6 +1713,7 @@ func load_roster():
 		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id):return
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
 	if not valid.has(WANG_ID):valid.append(WANG_ID)
+	if not valid.has(HANHAN_ID):valid.append(HANHAN_ID)
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
 	if previous and valid.size()==17 and not valid.has(17):return
@@ -2747,7 +2751,7 @@ func _process(dt):
 				if float(rd["t"])<=0.0:
 					npc_recoil.erase(p[0].index)
 				continue
-			if chat.is_talking_with(p[0].index):
+			if chat.is_talking_with(p[0].index) and p[0].index!=HANHAN_ID:
 				if _npc_custom_tag.get(p[0].index,false):
 					p[5].text=Player.NAMES[p[0].index]
 					p[5].font_size=52
@@ -2763,6 +2767,53 @@ func _process(dt):
 				continue
 			if not school:
 				var npc_id:int=p[0].index
+				# 专属情侣相随设定：涵涵（30）在校园里始终温柔陪伴并跟着牛牛（7）同行！
+				if npc_id==HANHAN_ID:
+					var has_niu:bool=false
+					var niu_pos:Vector3=Vector3.ZERO
+					var niu_yaw:float=0.0
+					if avatar.index==NIUNIU_ID:
+						has_niu=true
+						niu_pos=body.position
+						niu_yaw=avatar.rotation.y
+					else:
+						for other in students:
+							if other[0].index==NIUNIU_ID:
+								var opos:Vector3=other[0].position
+								if opos.length_squared()>0.01:
+									has_niu=true
+									niu_pos=opos
+									niu_yaw=other[0].rotation.y
+								break
+					if has_niu:
+						var right_v:=Vector3(cos(niu_yaw),0.0,-sin(niu_yaw))
+						var back_v:=Vector3(sin(niu_yaw),0.0,cos(niu_yaw))
+						var goal_p:Vector3=niu_pos+right_v*0.80+back_v*0.42
+						goal_p.y=niu_pos.y
+						var cur_hp:Vector3=p[0].position
+						var diff_n:Vector3=goal_p-cur_hp
+						var flat_d:float=Vector2(diff_n.x,diff_n.z).length()
+						if flat_d>18.0 or absf(niu_pos.y-cur_hp.y)>2.2:
+							p[0].position=goal_p
+							p[0].rotation.y=niu_yaw
+							p[0].animate(dt,0.0,false)
+						elif flat_d>0.32:
+							var fspd:float=clampf(flat_d*2.5,1.55,6.8)
+							var fdir:Vector3=Vector3(diff_n.x,0.0,diff_n.z).normalized()
+							var next_p:Vector3=escape_step(cur_hp,fdir,minf(flat_d,fspd*dt))
+							next_p.y=lerpf(cur_hp.y,niu_pos.y,minf(1.0,dt*8.0))
+							p[0].position=next_p
+							p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-fdir.x,-fdir.z),minf(1.0,dt*9.0))
+							p[0].animate(dt,fspd,false)
+						else:
+							p[0].position.y=lerpf(cur_hp.y,niu_pos.y,minf(1.0,dt*8.0))
+							p[0].rotation.y=lerp_angle(p[0].rotation.y,niu_yaw-0.18,minf(1.0,dt*6.0))
+							p[0].animate(dt,0.0,false)
+						var cam_d_h:float=(p[0].position as Vector3).distance_to(body.position)
+						p[0].visible=cam_d_h<92.0
+						p[0].set_shadow_lod((not handheld) and cam_d_h<34.0)
+						p[5].visible=not clean and p[0].visible and cam_d_h<42.0
+						continue
 				var bb=npc_ai.get_blackboard(npc_id) if not testing else null
 				var intent:String=bb.intent if bb!=null else "patrol"
 				var npc_speed:float=2.22

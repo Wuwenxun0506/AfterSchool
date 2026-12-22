@@ -149,7 +149,18 @@ func setup(g):
 			if id in g.Player.TEACHERS or id==g.avatar.index or NINE.has(id)!=(group==1):continue
 			var n=counts[group]
 			var row=floori(n/3.)
-			var seat=seats[(1+row*2)*6+(n%3)*2+row%2]
+			var seat_idx=(1+row*2)*6+(n%3)*2+row%2
+			var seat:Vector3
+			# 彩蛋：若涵涵(30)与牛牛(7)都在高三八班，直接把涵涵安排在牛牛身旁的同桌位置！
+			if id==30 and places.has(7):
+				var niu_idx=seats.find(places[7])
+				var desk_mate=niu_idx+1 if niu_idx>=0 and niu_idx%2==0 and niu_idx+1<seats.size() else (niu_idx-1 if niu_idx>0 else 0)
+				seat=seats[clampi(desk_mate,0,seats.size()-1)]
+			else:
+				if seat_idx>=seats.size():
+					var alt_row=(row*2)%maxi(1,int(seats.size()/6))
+					seat_idx=clampi(alt_row*6+((n%3)*2+1)%6,0,seats.size()-1)
+				seat=seats[seat_idx]
 			places[id]=seat
 			g.furniture.reserved.append(seat)
 			lanes[id]=[group,n]
