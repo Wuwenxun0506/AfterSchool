@@ -273,8 +273,10 @@ def east_wall():
  for y,h,w,c in [(.257,.51,.49,'545762'),(1.38,1.83,.34,'e6c9ac'),(2.28,.15,.475,'b8644d'),(2.39,.12,.57,cream)]:
   box(x,y,(start+end)/2,w,h,end-start,c)
   box(35.105,y,61.38,2.49,h,w,c)
- hit(x,1.24,(start+end)/2,.48,2.48,end-start)
- hit(35.105,1.24,61.38,2.49,2.48,.48)
+ hit(x,4.0,(start+end)/2,.56,8.0,end-start)
+ hit(35.105,4.0,61.38,2.6,8.0,.56)
+ # 防止踩保安室/门禁箱翻越二门围墙
+ hit(35.4,5.4,62.3,3.8,5.2,3.6)
  step=(end-start-.36)/11
  for j in range(12):
   Z=start+.18+step*j
@@ -302,7 +304,8 @@ pad(-168,-43,70,170,'89ac63',0)
 hit(0,-.443,0,600,1,600)
 for x,z,w,d in [(126,0,1,260),(-202,-43,1,171),(-169,42,66,1),(-136,86,1,88),(-71.24,-127,263.52,1),(115.24,-127,23.52,1),(-79,116,114,1),(31.45,116,12.3,1),(89.5,116,73,1)]:
  box(x,1.15,z,w,2.3,d,'deb097',True);box(x,2.35,z,w+.18,.14,d+.18,cream)
-hit(0,2,128,300,6,1)
+ hit(x,5.2,z,w,5.8,d)
+hit(0,4.0,128,350,8.0,1.2)
 pad(0,122,272,12,'b2b0a8',.01)
 for x in range(-125,126,3):
  pad(x,122,.018,12,'938f88',.016)
@@ -500,7 +503,7 @@ def office_passage():
  sign(0,6.81,46.83,'高 考 必 胜',1.79,'ba2720',180)
  sign(0,6.79,46.866,'高 考 必 胜',1.79,'f5c18f',180)
  box(0,4.4,68.962,5.08,.71,.124,'9f3e31')
- sign(0,4.407,69.055,'办 公 楼',.56,'ffe9ac')
+ sign(0,4.407,69.055,'求 真 楼',.56,'ffe9ac')
  # Solid lines on the road and the open ground-level colonnade opposite.
  for s in [-1,1]:
   pad(0,41+s*.189,109,.147,'ffcd47',.042)
@@ -1546,11 +1549,9 @@ east_dining()
 
 
 for z in [-51,-37]:
- hedge(55.8,z,1.27,10)
- for i in range(32):
-  x=rand(55.21,56.4);Z=z+rand(-4.88,4.88)
-  pole(x,.76,Z,.64,.024,pine,4)
-  orb(x,1.39,Z,.16,.16,.16,pick(['ed4162','f07986','ffb3b1']),6,3)
+ box(55.8,.22,z,1.52,.44,10.28,'9d604b',True)
+ box(55.8,.455,z,1.62,.07,10.38,'e8d8bd')
+ pad(55.8,z,1.28,9.92,'4c7a3e',.465)
 # x,z is the centre of the entrance facade. Rotate around it to face the campus.
 public_entries=[]
 def amenities(x,z,bath=False,east_facing=False):
@@ -1966,6 +1967,8 @@ def north_gate():
    box(X,h/2,-127,3.014,h,.984,'deb097',True)
    box(X,h+.07,-127,3.104,.148,1.109,cream)
    box(X+s*1.465,h/2,-127,.365,h+.29,1.131,'a9604a',True)
+ # 连通封死北门中缝及北门高台两侧防翻越碰撞
+ hit(x,5.2,-126.95,38.0,6.2,.6)
 north_gate()
 
 # 07. The two boys' dorms border a single, car-free forecourt.
@@ -2113,7 +2116,7 @@ def west_boundary():
   for side in [-1,1]:
    X=x+.417*side
    box(X,1.751,z,.066,1.818,.562,'1a4547')
-   for k,ch in enumerate('求真楼'):sign(X+side*.054,2.242-k*.495,z,ch,.4,'ffdf95',90*side,1)
+   for k,ch in enumerate('致远楼'):sign(X+side*.054,2.242-k*.495,z,ch,.4,'ffdf95',90*side,1)
  # Single leaf fixed open, parked on the north edge, away from the walking line.
  for y in [.213,.455,1.846,2.112]:box(-50, y,67.55,3.99,.089,.079,'183c42')
  for j in range(19):box(-48.06-j*.215,1.17,67.55,.061,2.17,.058,'234047')
@@ -2192,7 +2195,7 @@ def qiuzhen():
  box(-81,3.512,94.59,8.39,.315,2.705,cream)
  box(-81,3.511,93.197,8.43,.201,.103,'365653')
  box(-81,3.917,93.221,5.5,.969,.243,'963834')
- sign(-81,3.923,93.064,'求  真  楼',.73,'ffedb6',180,1)
+ sign(-81,3.923,93.064,'致  远  楼',.73,'ffedb6',180,1)
  for s in [-1,1]:
   x=-81+s*3.445
   box(x,1.694,93.635,.346,3.382,.346,plaster,True)
@@ -2601,29 +2604,30 @@ phone_booths(58,44.13)
 
 
 
-# Lotus pool with crossing and a six-sided pavilion
-pad(42,-41,27,44,'83ab5e',.032)
-pad(42,-41,24,31,'ebd5ab',.046)
-pad(42,-41,22,29,'4eb5ba',.058)
-for i in range(122):pad(rand(31.5,52.5),rand(-55,-27),rand(.1,.86),.047,pick(['8edace','75ccc7','47acb1']),.061)
-for i in range(91):
- x=rand(31.6,52.43);z=rand(-55,-27)
- oval(x,.089,z,.39,.34,pick(['5f9e52','96c750','438f5e']),8)
- if i%3==0:orb(x,.21,z,.14,.18,.14,'ffb1cb',6,4)
-for x,z,w,d in [(35.65,-41,9.3,29),(48.35,-41,9.3,29),(42,-51.75,3.4,7.5)]:
+# Lotus pool (compact 18x24m) with north-south through bridges and centered six-sided pavilion
+pad(42,-41,25,38,'83ab5e',.032)
+pad(42,-41,20,26,'ebd5ab',.046)
+pad(42,-41,18,24,'4eb5ba',.058)
+# Pond edge collision boxes (keep north-south bridge axis x in [40.3,43.7] fully open!)
+for x,z,w,d in [(35.95,-41,5.9,24),(48.05,-41,5.9,24)]:
  hit(x,1,z,w,2,d)
-for i in range(26):
- z=-26.5-i*.69;y=.07+.45*sin(i*pi/25)+.35*i/25
- box(42,y-.07,z,3.41,.18,.69,'c7af90')
- for x in [40.37,43.63]:
-  if i%2==0:pole(x,y,z,.94,.048,'e6dcc4')
-  for h in [.48,.92]:box(x,y+h,z,.078,.076,.7,'e8d8b0')
-pole(42,.01,-44,.44,4.15,'d8bb99',12);hit(42,.22,-44,6.08,.44,6.08)
+for s in (1,-1):
+ for bx in (40.22,43.78):
+  hit(bx,1.0,-41+s*8.15,.24,2.0,8.2)
+ for i in range(14):
+  t=i/13.0
+  z=-41+s*(12.0-i*.62)
+  y=.06+.38*t+.24*sin(t*pi)
+  box(42,y-.07,z,3.41,.18,.66,'c7af90')
+  for x in [40.37,43.63]:
+   if i%2==0 or i==13:pole(x,y,z,.94,.048,'e6dcc4')
+   for h in [.48,.92]:box(x,y+h,z,.078,.076,.68,'e8d8b0')
+pole(42,.01,-41,.44,4.15,'d8bb99',12);hit(42,.22,-41,6.08,.44,6.08)
 for i in range(6):
- def pt(t,r,y):return 42+r*cos(t*pi/3),y,-44+r*sin(t*pi/3)
+ def pt(t,r,y):return 42+r*cos(t*pi/3),y,-41+r*sin(t*pi/3)
  x,y,z=pt(i,3.29,.37);pole(x,y,z,3.39,.195,'b43829');hit(x,2,z,.38,4,.38)
  pipe(pt(i,3.31,3.49),pt(i+1,3.31,3.49),.21,red)
- if i!=1:
+ if i not in (1,4):
   for h in [.73,1.27]:pipe(pt(i,3.3,h),pt(i+1,3.3,h),.082,wood)
   for j in range(9):
    a=pt(i,3.29,.47);b=pt(i+1,3.29,.47)
@@ -2636,8 +2640,8 @@ for i in range(6):
    A=roof(j/10,r,h);B=roof(j/10,F,H)
    face([A,B,roof((j+1)/10,F,H),roof((j+1)/10,r,h)],'853733')
    pipe(A,B,.093 if not j else .046,'f4ac52' if not j else 'ba5639',N=5)
-orb(42,6.52,-44,.23,.32,.23,gold)
-for z in [-60,-22]:bench(39,z);lamp(47,z)
+orb(42,6.52,-41,.23,.32,.23,gold)
+for z in [-58.5,-23.5]:bench(37.2,z);lamp(47.2,z)
 
 # Sports grounds, running lanes and six basketball courts.
 def line(x,z,X,Z,width,c,y):
@@ -3072,9 +3076,9 @@ for i in range(56):
 for x,z,w,d in [(0,115,15,1.42),(-12,115,3.68,3.5),(12,115,3.68,3.5)]:
  for j in range(1,ceil(w/1.52)):
   box(x-w/2+j*1.52,1.5,z+d/2+.002,.011,2.52,.012,'6b4435')
-for z in [-55,-28]:
- for i in range(45):
-  x=pick([rand(32,39),rand(45,51.5)])
+for z in [-53.1,-28.9]:
+ for i in range(36):
+  x=pick([rand(33.4,39.2),rand(44.8,50.6)])
   pipe((x,.08,z),(x+rand(-.25,.25),rand(.3,.74),z+rand(-.24,.24)),.046,'589e54',.008,4)
 round_beds=[]
 # East washroom forecourt. Keep the restaurant axis and the tap apron open.
@@ -3129,6 +3133,74 @@ def east_garden():
      orb(X1+cos(t)*size*.7,y+.022-sin(t)*.039,Z1+sin(t)*size*.7,size*.61,.042,size*.61,color,5,2)
     orb(X1,y+.053,Z1,size*.49,.038,size*.49,'ffdc50',6,3)
 east_garden()
+
+# 西厕所东门前「丁」字口绿化带与操场门口空地中央樱花花坛（保持原校园其余部分随机序列不变）
+rng_before_west_wc=R.getstate()
+def west_wc_and_cherry_plaza():
+ # 1. 西厕所东门前「丁」字通道：
+ #    - 一横（南北向，x in [-85.8, -79.0], z in [16.5, 36.5]）：连通男厕(z=18.52)、洗手台与女厕(z=32.48)
+ #    - 一竖（东西向，x in [-79.2, -66.8], z in [23.1, 27.9]）：正中笔直通向南北主路(x=-63)
+ pad(-82.4,25.5,6.8,20.2,'dcd2c2',.036)
+ pad(-73.0,25.5,12.6,4.8,'83878b',.037)
+ for s in (-1,1):
+  pad(-73.0,25.5+s*2.45,12.4,.22,'e8dcc6',.040)
+ # 2. 丁字竖路南北两侧实体绿化花坛（留出 x=-80 通道与 z=25.5 竖路 100% 畅通）
+ for zc,depth in [(19.7,5.8),(32.3,7.8)]:
+  xc,w=-73.0,10.8
+  # 浅灰米色低矮花坛路缘石与内部草地土壤
+  box(xc,.13,zc,w,.26,depth,'b5aa9a',True)
+  box(xc,.265,zc,w+.12,.04,depth+.12,'ddd3c2')
+  pad(xc,zc,w-.56,depth-.56,'598548',.286)
+  # 花坛四周修剪整齐的低矮冬青绿篱带（仿实景前景绿篱，中心林下通透不挡教学楼视野）
+  for side in (-1,1):
+   hedge(xc,zc+side*(depth/2-.72),w-1.1,.82)
+  for side in (-1,1):
+   hedge(xc+side*(w/2-.72),zc,.82,depth-2.2)
+ # 两片绿化带内种植 6 棵高挑疏朗乔木（透过树干正望揽月/腾飞楼红墙白栏）
+ for x,z,h in [(-76.2,19.6,7.6),(-72.4,19.2,8.4),(-69.2,20.2,7.8),
+               (-76.2,32.5,8.0),(-72.2,31.9,8.7),(-69.2,33.6,7.9)]:
+  tree(x,z,h,False,lift=.88)
+ # 南侧花坛内立一根白色校园高杆路灯（呼应实景图3）
+ pole(-74.8,.28,30.6,5.6,.075,'eceae4')
+ pipe((-74.8,5.82,30.6),(-74.1,6.05,30.6),.045,'eceae4')
+ box(-73.95,6.04,30.6,.42,.10,.20,'fff4be')
+
+ # 3. 操场门口（西厕所北侧）大片空地正中央圆形砖石花坛（预留给图4风格写实大樱花树）
+ cx,cz=-84.0,-.75
+ def crim(r):
+  return [(cx+r*cos(i*tau/48),cz+r*sin(i*tau/48)) for i in range(48)]
+ def cband(r1,y1,r2,y2,col):
+  inner=crim(r1);outer=crim(r2)
+  for i,(X,Z) in enumerate(inner):
+   A,B=inner[i-1];C,D=outer[i-1];E,F=outer[i]
+   face([(A,y1,B),(C,y2,D),(E,y2,F),(X,y1,Z)],tint(col,.96 if (i//2)%2 else 1))
+ cband(2.58,.01,2.58,.095,'876558')
+ cband(2.54,.095,2.54,.36,'b8745b')
+ cband(2.54,.36,2.62,.40,'c49374')
+ cband(2.62,.40,2.62,.47,'efe0c6')
+ cband(2.62,.47,2.34,.47,'f7ebd6')
+ cband(2.34,.47,2.34,.39,'aa8966')
+ oval(cx,.402,cz,2.35,2.35,'5f8a48',48)
+ hit(cx,.42,cz,4.2,1.1,4.2)
+ round_beds.append([cx,cz,2.6,.47])
+ # 树池内撒落自然粉白落樱花瓣与几块小园林石
+ for i in range(56):
+  ang=rand(0,tau);rr=rand(.55,2.15)
+  oval(cx+cos(ang)*rr,.412,cz+sin(ang)*rr,rand(.06,.14),rand(.05,.11),pick(['ffd4e3','ffe9f0','ffb7cf','fff4f7']),6)
+ # 树池外围方砖上淡淡飘落几圈春樱花瓣
+ for i in range(72):
+  ang=rand(0,tau);rr=rand(2.85,5.9)
+  oval(cx+cos(ang)*rr,.028,cz+sin(ang)*rr,rand(.05,.11),rand(.04,.09),pick(['ffdbe8','fff0f5','ffc0d5']),5)
+ # 操场门口空地四角再配 4 个贴地石缘樱花树池（共 5 棵宽伞大樱花树组成操场口樱花广场！）
+ for sx,sz in [(-94.2,-5.2),(-94.2,4.2),(-73.8,-5.0),(-73.8,4.0)]:
+  for y,r,col in [(.030,1.38,'ab9173'),(.038,1.30,'e8d8bd'),(.046,1.12,'649048'),(.052,.58,'7f5f47')]:
+   oval(sx,y,sz,r,r,col,20)
+  hit(sx,1.3,sz,.55,2.6,.55)
+  for k in range(28):
+   ang=rand(0,tau);rr=rand(.45,3.2)
+   oval(sx+cos(ang)*rr,.054 if rr<1.1 else .028,sz+sin(ang)*rr,rand(.05,.11),rand(.04,.09),pick(['ffd4e3','ffeef4','ffc0d5']),5)
+west_wc_and_cherry_plaza()
+R.setstate(rng_before_west_wc)
 
 
 # Soft contact shadows stored as a single world-space occlusion field.

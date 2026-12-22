@@ -5,31 +5,65 @@ var knees=[]
 var torso=Node3D.new()
 var phase=0.0
 var blend=0.0
-var materials={}
+var shared_cache: Dictionary = {}
+var materials: Dictionary = {}
+var _shadow_parts: Array[MeshInstance3D] = []
+var _shadow_lod_on := true
+var _box_mesh: BoxMesh = null
+var _sphere_mesh: SphereMesh = null
+var _contact_shadow: MeshInstance3D = null
 var jacket="777864"
 var hero=true
 var bag="26425b"
 const SHOE="fff6e7"
 const INK="21283b"
 const SKIN="ffbf8d"
-func part(parent,pos,scale3,code,ball=false):
-	var n=MeshInstance3D.new()
-	if ball:
-		n.mesh=SphereMesh.new()
-		n.mesh.radial_segments=12
-		n.mesh.rings=7
+
+func _get_shared_cache() -> Dictionary:
+	return shared_cache
+
+func _ensure_shared_cache() -> void:
+	if _sphere_mesh != null:
+		return
+	if not shared_cache.is_empty():
+		_sphere_mesh = shared_cache["sphere"]
+		_box_mesh = shared_cache["box"]
+		materials = shared_cache["materials"]
 	else:
-		n.mesh=BoxMesh.new()
+		_sphere_mesh = SphereMesh.new()
+		_sphere_mesh.radial_segments = 12
+		_sphere_mesh.rings = 7
+		_box_mesh = BoxMesh.new()
+
+func part(parent,pos,scale3,code,ball=false):
+	_ensure_shared_cache()
+	var n=MeshInstance3D.new()
+	n.mesh=_sphere_mesh if ball else _box_mesh
 	if not materials.has(code):
 		var m=StandardMaterial3D.new()
 		m.albedo_color=Color(code)
 		m.roughness=0.89
 		materials[code]=m
 	n.material_override=materials[code]
+	# 微小装饰零件（眼球、眼镜框、纽扣、嘴角等）不投射太阳阴影，大幅降低阴影贴图 Draw Call
+	var max_dim: float = maxf(scale3.x, maxf(scale3.y, scale3.z))
+	if max_dim < 0.145:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		_shadow_parts.append(n)
 	parent.add_child(n)
 	n.position=pos
 	n.scale=scale3
 	return n
+
+func set_shadow_lod(enable: bool) -> void:
+	if _shadow_lod_on == enable:
+		return
+	_shadow_lod_on = enable
+	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enable else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mi in _shadow_parts:
+		if is_instance_valid(mi):
+			mi.cast_shadow = mode
 
 func pivot(p,pos):
 	var n=Node3D.new()
@@ -98,7 +132,46 @@ func _ready():
 	part(torso,Vector3(0,1.127,.316),Vector3(.109,.077,.016),"f4bf58")
 	part(torso,Vector3(.139,.986,.35),Vector3(.023,.098,.012),"ffc764")
 
+func _ensure_contact_shadow() -> void:
+	if _contact_shadow != null:
+		return
+	var mesh: PlaneMesh = null
+	var mat: StandardMaterial3D = null
+	if not shared_cache.is_empty():
+		if shared_cache.has("contact_mesh"):
+			mesh = shared_cache["contact_mesh"]
+			mat = shared_cache["contact_mat"]
+	if mesh == null:
+		mesh = PlaneMesh.new()
+		mesh.size = Vector2(0.62, 0.56)
+		var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in range(32):
+			for x in range(32):
+				var dx := (float(x) - 15.5) / 14.5
+				var dy := (float(y) - 15.5) / 14.5
+				var r := sqrt(dx * dx + dy * dy)
+				var a := clampf(1.0 - smoothstep(0.15, 1.0, r), 0.0, 1.0)
+				img.set_pixel(x, y, Color(0.08, 0.12, 0.18, a * a * 0.38))
+		mat = StandardMaterial3D.new()
+		mat.albedo_texture = ImageTexture.create_from_image(img)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_BACK
+		mat.no_depth_test = false
+		if not shared_cache.is_empty():
+			shared_cache["contact_mesh"] = mesh
+			shared_cache["contact_mat"] = mat
+	_contact_shadow = MeshInstance3D.new()
+	_contact_shadow.mesh = mesh
+	_contact_shadow.material_override = mat
+	_contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_contact_shadow.position = Vector3(0.0, 0.032, -0.02)
+	add_child(_contact_shadow)
+
 func animate(dt,speed,in_air):
+	_ensure_contact_shadow()
+	if _contact_shadow != null:
+		_contact_shadow.visible = (not in_air) and absf(rotation.x) < 0.25
 	blend=move_toward(blend,clamp(speed/3.4,0,1),dt*7)
 	phase+=dt*(5.1+speed*.95)
 	var run=clamp(speed/8.5,0,1)

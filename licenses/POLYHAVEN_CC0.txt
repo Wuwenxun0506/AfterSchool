@@ -1,0 +1,10 @@
+Poly Haven CC0 1.0 Ground Textures
+
+The ground detail textures in `Campus/assets/ground/`:
+- `pavement_03.webp` (from Poly Haven: Pavement 03, https://polyhaven.com/a/pavement_03)
+- `asphalt_02.webp` (from Poly Haven: Asphalt 02, https://polyhaven.com/a/asphalt_02)
+- `aerial_grass_rock.webp` (from Poly Haven: Aerial Grass Rock, https://polyhaven.com/a/aerial_grass_rock)
+
+Original source: Poly Haven (https://polyhaven.com/license)
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/

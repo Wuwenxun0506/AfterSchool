@@ -7,7 +7,7 @@ const MINT=Color("8ce2c3")
 const GOLD=Color("ffd36c")
 const PICK=900000
 const TILE=136
-const COLUMNS=8
+const COLUMNS=9
 const STUDENT_TAB=Rect2(584,139,264,45)
 const TEACHER_TAB=Rect2(858,139,264,45)
 var students=Player.ORDER.filter(func(i):return i not in Player.TEACHERS)
@@ -137,7 +137,7 @@ func slot(i):
 	var n=page.find(i)
 	if n<0:return Rect2()
 	if i in Player.TEACHERS:return Rect2(584+182*(n%3),195+171*floori(n/3.),174,164)
-	return Rect2(584+68*(n%COLUMNS),194+114*floori(n/float(COLUMNS)),62,107)
+	return Rect2(584+60*(n%COLUMNS),194+114*floori(n/float(COLUMNS)),55,107)
 
 func hit(point):
 	if roster_mode:return roster_hit(point)
@@ -235,12 +235,12 @@ func _draw():
 		rect(r,bg,15)
 		rect(r.grow(-3),Color(Player.ACCENTS[i]).lerp(WHITE,.68 if active else .5),12)
 		var check=pos+Vector2(r.size.x-15,16)
-		var size=117 if teacher else 60
-		var face=Rect2(pos+Vector2((r.size.x-size)/2,4 if teacher else 11),Vector2(size,size))
+		var size=117 if teacher else 52
+		var face=Rect2(pos+Vector2((r.size.x-size)/2,4 if teacher else 13),Vector2(size,size))
 		draw_texture_rect_region(atlas.get_texture(),face,Rect2(i*TILE,0,TILE,TILE))
-		var name_box=Rect2(pos+Vector2(4,121 if teacher else 71),Vector2(r.size.x-8,39 if teacher else 32))
+		var name_box=Rect2(pos+Vector2(3,121 if teacher else 71),Vector2(r.size.x-6,39 if teacher else 32))
 		rect(name_box,GOLD if active else Color("254459"),10)
-		text(pos.x,name_box.get_center().y+(7 if teacher else 6),(Player.NAMES[i]+"  ·  "+Player.SUBJECTS[i] if i in Player.SUBJECTS else Player.NAMES[i]),19 if teacher else (13 if Player.NAMES[i].length()>3 else 16),NAVY if active else WHITE,r.size.x)
+		text(pos.x,name_box.get_center().y+(7 if teacher else 6),(Player.NAMES[i]+"  ·  "+Player.SUBJECTS[i] if i in Player.SUBJECTS else Player.NAMES[i]),19 if teacher else (12 if Player.NAMES[i].length()>3 else 15),NAVY if active else WHITE,r.size.x)
 		rect(Rect2(pos+Vector2(4,4),Vector2(23,20)),NAVY,7)
 		text(pos.x+4,pos.y+19,str(page.find(i)+1),13,WHITE,23)
 		if selected==i:
@@ -266,8 +266,8 @@ const SAVE_BUTTON=Rect2(897,566,240,61)
 const BACK_BUTTON=Rect2(779,566,108,61)
 
 func npc_card(n):
-	if n>=24:return Rect2(136+127*(n-24),542,121,114)
-	return Rect2(136+127*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),121,114)
+	if n>=27:return Rect2(136+113*(n-27),542,107,114)
+	return Rect2(136+113*(n%COLUMNS),171+127*floori(n/float(COLUMNS)),107,114)
 
 func roster_hit(point):
 	if ALL_BUTTON.has_point(point):return KEY_A
@@ -333,20 +333,20 @@ func draw_roster():
 		var border=GOLD if keyboard_focus and focus_slot==n else (WHITE if hot else (MINT if chosen else Color("426175")))
 		rect(r,border,15)
 		rect(r.grow(-3),Color("20495a") if chosen else Color("19364b"),12)
-		var center=pos+Vector2(31,45)
-		draw_circle(center,26,Color(Player.ACCENTS[id]).lerp(WHITE,.55))
-		draw_texture_rect_region(atlas.get_texture(),Rect2(center-Vector2(27,28),Vector2(54,54)),Rect2(id*TILE,0,TILE,TILE),Color.WHITE if chosen or locked else Color("ffffff93"))
-		text(pos.x+58,pos.y+43,Player.NAMES[id],15 if Player.NAMES[id].length()>3 else 18,WHITE if chosen or locked else Color("b2c8d4"))
-		var box=pos+Vector2(67,66)
+		var center=pos+Vector2(28,44)
+		draw_circle(center,23,Color(Player.ACCENTS[id]).lerp(WHITE,.55))
+		draw_texture_rect_region(atlas.get_texture(),Rect2(center-Vector2(24,25),Vector2(48,48)),Rect2(id*TILE,0,TILE,TILE),Color.WHITE if chosen or locked else Color("ffffff93"))
+		text(pos.x+53,pos.y+42,Player.NAMES[id],13 if Player.NAMES[id].length()>3 else 16,WHITE if chosen or locked else Color("b2c8d4"))
+		var box=pos+Vector2(62,65)
 		if locked:
-			text(pos.x+58,pos.y+73,"当前角色",16,GOLD)
+			text(pos.x+53,pos.y+71,"当前角色",13,GOLD)
 		else:
-			rect(Rect2(box-Vector2(11,11),Vector2(22,22)),MINT if chosen else Color("648397"),6)
+			rect(Rect2(box-Vector2(10,10),Vector2(20,20)),MINT if chosen else Color("648397"),5)
 			if chosen:
-				draw_polyline(PackedVector2Array([box+Vector2(-6,0),box+Vector2(-2,4),box+Vector2(6,-4)]),NAVY,3,true)
-			else:rect(Rect2(box-Vector2(9,9),Vector2(18,18)),NAVY,5)
-			text(pos.x+83,pos.y+72,"出场" if chosen else "隐藏",16,MINT if chosen else Color("adc2ce"))
-		text(pos.x,pos.y+101,game.ROUTES[id][0] if not locked else "由你操控",16,Color("c5dce6"),121)
+				draw_polyline(PackedVector2Array([box+Vector2(-5,0),box+Vector2(-2,4),box+Vector2(5,-4)]),NAVY,2.8,true)
+			else:rect(Rect2(box-Vector2(8,8),Vector2(16,16)),NAVY,4)
+			text(pos.x+76,pos.y+71,"出场" if chosen else "隐藏",14,MINT if chosen else Color("adc2ce"))
+		text(pos.x,pos.y+100,game.ROUTES[id][0] if not locked else "由你操控",14,Color("c5dce6"),107)
 	text(782,651,"方向键选择    空格勾选    回车保存",15,WHITE)
 	action(BACK_BUTTON,"取消")
 	action(SAVE_BUTTON,"保存并继续漫游",true)

@@ -1,78 +1,331 @@
 extends RefCounted
 
-# 全校人物个性化不重复对话系统（结合当前所在建筑场景呼应）+ 扩大后的校园生态多点路线
+# 全校 30 位角色一人一套独立专属对话系统（地道高三校园口语）+ 场景/时段呼应 + 严格轮询不重复去重 + 校园多点路线
 
-const PLACE_LINES={
-	"餐厅":[
+# ==============================================================================
+# 1. 全校 30 人（ID 0~29）每人独享专属高三对话库（共 180+ 条，绝不千人一面）
+# ==============================================================================
+const CHAR_LINES = {
+	0: [ # 理解（长直发 / 绿挂绳）
+		"我这绿挂绳挂着饭卡和校园卡，要是弄丢了今天中午就得喝西北风。",
+		"刚才数学卷子最后一道导数，眼睛看答案说学会了，脑子说它先告辞了。",
+		"每次站南门广场抬头看校名石，都觉得一眨眼咱们高三就快毕业了。",
+		"今天风有点大，吹得我头发糊一脸，你帮我看看顺不顺？",
+		"放学要不要一起去南门外买杯冰奶茶？写了一天理综急需续命！",
+		"周考前我都觉得自己凉透了，结果出分居然还涨了十几名，玄学！",
+	],
+	1: [ # 饭好闻（黑外套 / 白连帽衫）
+		"听我这名儿就知道，干饭我从不迟到！下课铃响前五秒我就把笔盖扣好了。",
+		"每次去食堂打肉，阿姨手一抖跟帕金森似的，最后碗里就剩两块孤独的土豆。",
+		"昨天晚自习肚子咕咕叫得像打雷，差点把前排同学笑出声来。",
+		"讲真，西餐厅二楼的拌面和东餐厅的糖醋里脊，你站哪一派？",
+		"我觉得高中最快的交通工具，就是上午第四节下课冲出教室的高三学生。",
+		"只要每天能吃上热乎烩面，刷两套五三好像也不是不能接受。",
+	],
+	2: [ # 刘刚（银框眼镜 / 浅色长外套）
+		"刚把昨晚的物理电磁场大题捋顺，草稿纸正反面写了整整三大页。",
+		"这银框眼镜戴久了鼻梁都压出红印了，高考完第一件事就是把眼镜摘了睡三天。",
+		"立体几何老师画条辅助线说垂直关系一目了然，我盯着看了半天只看出个寂寞。",
+		"待会儿自习课你别睡着啊，帮我瞅着点走廊，刘主任最近走路都没声儿的。",
+		"咱们腾飞楼这楼梯爬了三年，我觉得自己现在都能去报名爬泰山了。",
+		"笔记我都用红黑蓝三色标好了，待会儿借你参考，可别原封不动照抄哈。",
+	],
+	3: [ # 丹姐（棕色长发 / 格纹套装）
+		"哎呀，每天背完英语单词背古诗文，感觉我脑子内存彻底爆红了。",
+		"每次月考考砸了我就来湖心亭吹吹风，看着这水面心里能静下来不少。",
+		"你们男生天天在走廊追来追去，小心被石主任抓个正着罚站半小时！",
+		"我妈昨天问我考得咋样，我说重在参与、重在见证中国教育事业发展，差点挨扫帚。",
+		"其实高三虽然天天喊累，但以后回想起来肯定特别怀念湖边这段放风时光。",
+		"快看湖岸这排小花开得多好看，趁放学光线柔和赶紧多逛两圈吧。",
+	],
+	4: [ # 猴子（细框眼镜 / 龙纹短袖）
+		"哎呀别老提减肥的事了，我这不叫胖，叫扎实、叫有安全感！",
+		"刚才在操场跟着张旭跑了两步差点喘不上气，他喊一二一节奏也太快了。",
+		"要是食堂鸡腿管够还不收钱，我明天早上六点准时来操场跑五圈！",
+		"大课间跑操永远是前边像逃命、后边像散步，夹在中间的我像在受刑。",
+		"你按 E 喊张旭带咱们一起跑两圈呗，一个人跑操场实在太寂寞了。",
+		"刚才背政治大题背到一半饿了，脑子里全变成煎饼果子和烤冷面了。",
+	],
+	5: [ # 吴文洵（黑框眼镜 / 深灰羽绒服）
+		"欢迎回到新郑实验高中！校园里每个角落我都尽量按咱们记忆里的样子搭出来的。",
+		"听说有人在吐槽我把课表排太满了？这可都是原汁原味的高三作息时间表！",
+		"对了，湖心亭、南门双地球还有教学楼都能逛进去，别忘了顺路把纪念章集齐。",
+		"穿深灰羽绒服站太阳底下是有点热，不过看着全校同学都在校园里晃悠挺开心的。",
+		"如果发现哪栋楼门打不开或者有啥新点子，随时反馈，咱们一起把实高越做越好。",
+		"黄昏时候记得按 T 切一下晚霞看看，教学楼亮起灯的那一刻特别有放学的感觉。",
+	],
+	6: [ # 杰文（方框眼镜 / 军绿羽绒服）
+		"每天早上六点起床洗漱的时候，我都在灵魂拷问自己为什么人类要进化出早读。",
+		"你看我桌上摞得比人还高的复习资料，不知道的还以为我在教室进货废纸呢。",
+		"昨晚熄灯后我刚想翻个身，手电光啪一下就扫过来了，吓得我大气不敢喘。",
+		"听说高考完那天晚上大家约好了去吃烤串通宵，我现在光想想就有动力刷题了。",
+		"这军绿羽绒服抗风是真抗风，冬天去教学楼早读全靠它保命。",
+		"走吧，去操场和湖边转两圈，老闷在教室里刷题脑子都要生锈了。",
+	],
+	7: [ # 牛牛（蓬松卷发 / 炭灰短袖外套 —— 日常打广告与自然校园语气）
+		"兄弟，放学去西亚斯门口美遇美甲美发店剪个头不？报我名字打八折。",
+		"最近店里新到了几款美甲色号，就在西亚斯门口，路过可以去看看。",
+		"高三写题写烦了换个发型还挺解压的，美遇美甲美发店随时欢迎哈。",
+		"涵涵在后面跟着呢，我走慢点免得把她落下。",
+		"各位新郑实高的同学，理发烫染护甲认准西亚斯门口美遇，凭校牌有优惠。",
+		"放学先去湖心亭转一圈再走吧，顺便帮家里店里发两张传单。",
+	],
+	8: [ # 五月花（长发细框 / 浅灰交领衫）
+		"西餐厅一到饭点就人山人海，每次抢个靠窗位子都跟打仗似的。",
+		"生物课讲细胞分裂，我都在想细胞天天分裂不累吗，能不能歇会儿我也挺累的。",
+		"刚才在走廊差点跟抱卷子的老师撞满怀，还好我反应快一个侧身躲过去了。",
+		"我把语文古诗词默写易错字整理成小本本了，早读拿着背效率高多了。",
+		"你觉得高中三年过得快不快？感觉刚军训完没多久，黑板上倒计时就剩两位数了。",
+		"下课十分钟其实啥也干不了，去趟洗手间再接杯热水，预备铃就已经响了。",
+	],
+	9: [ # 宇浩（浅色镜框 / 黑白拼色外套）
+		"下课去篮球场打半场不？三缺一，手痒得写字都在运球了！",
+		"每次体育课最怕听见那句经典台词：你们体育老师今天有事，这节改上数学。",
+		"刚才投了个超远三分居然空心进了，可惜旁边没人看见，血亏！",
+		"我这黑白拼色外套耐脏又百搭，打完球一拍灰直接回教室上晚自习。",
+		"填空题实在算不出来我就蒙 0 或者 1，选择题三长一短选最短，纯纯高三玄学。",
+		"跑操的时候喊口号声音一定要响，不然教官和主任的眼神能直接把你锁定。",
+	],
+	10: [ # 白鸟飞（蓬松刘海 / 蓝格纹衬衫）
+		"刚才在走廊发呆看天上的云，结果被语文老师点名起来背《滕王阁序》，惊险过关！",
+		"这件蓝格纹衬衫是我最喜欢的衣服，就是每次洗完晾宿舍楼下总怕被风刮跑。",
+		"你说要是以后考不上清北咋办？没事，咱俩去校门口支个摊卖烤冷面，主打情怀。",
+		"语文阅读理解作者自己来写都未必拿满分，我就当是在帮作者升华思想境界了。",
+		"腾飞楼西边这边挺凉快的，下课出来透口气比趴桌子上干瞪眼强多了。",
+		"晚上晚自习别偷吃辣条啊，那味儿一飘出来半个教室都能闻见，刘主任秒锁定。",
+	],
+	11: [ # 京白羊（碎短发 / 黑连帽外套）
+		"笃行楼内院这边比前面安静多了，平时想背英语作文我就躲这儿偷偷念。",
+		"这黑连帽衫帽子一戴，午休趴桌子上自带遮光窗帘，三秒入睡不是梦。",
+		"英语完形填空简直是大型猜谜现场，四个单词我都认识，放一起就不知道啥意思。",
+		"今天早上差点睡过头迟到，从宿舍一路百米冲刺到揽月楼二楼，肺都要炸了。",
+		"你有没有发现，每次一到自习课笔芯就准时没墨，跟商量好了一样。",
+		"等哪天放月假，我一定要一口气睡到自然醒，谁喊我起床我都装听不见。",
+	],
+	12: [ # 小黄（中分短须 / 黑叠穿外套）
+		"咋了兄弟，看我这酷炫中分头是不是羡慕了？想切磋两招随时奉陪啊！",
+		"别人看见我绕道走，我就喜欢在博闻楼前溜达，主打一个松弛感拉满。",
+		"你可别手痒朝我挥拳头啊——不过说真的，就这点力气挠痒痒还差不多！",
+		"上次周考理综最后一道大题我直接写了个“解：由题意易得”，居然给了我一分步骤分！",
+		"健身区就在博闻楼西边，下课去太空漫步机晃两下，感觉自己又能扛两套理综卷了。",
+		"高三嘛，心态一定要硬，卷子虐我千百遍，我待卷子如初恋，越虐越精神！",
+	],
+	13: [ # 六一然（半框眼镜 / 浅米短袖）
+		"宿舍区早上六点那个起床铃一响，我的灵魂起码得在床上滞留三分钟才能开机。",
+		"午休就那么宝贵的几十分钟，刚闭上眼进入梦乡，起床号就无情吹响了。",
+		"昨晚咱们寝室卧谈会刚聊到明天吃啥，门外巡夜手电光直接透过门缝照进来了！",
+		"我算过了，从宿舍走到揽月楼二楼教室最快只要两分半，所以我每天都能多赖两分钟床。",
+		"你看看我这黑眼圈，再熬两个星期都能直接去动物园应聘国宝大熊猫了。",
+		"今天天气穿浅米短袖刚刚好，吹着微风在宿舍小院散步比在班里卷题舒服多了。",
+	],
+	14: [ # 航哥（背头 / 黑双肩包）
+		"我这大背头早上梳了五分钟，风再大也吹不乱，气质这块必须拿捏住。",
+		"我这黑双肩包里装了八本五三加两瓶水，每天背着上下楼相当于自带负重训练。",
+		"东餐厅一楼和二楼我都摸透了，几点排哪条队最快，跟着航哥走保证第一个吃上热菜。",
+		"刚才化学老师说这题全班都应该会，我环顾四周发现大家都在默契地假装低头记笔记。",
+		"有空多去湖心亭和操场转转，高三可别把自己逼太紧，劳逸结合效率才高。",
+		"对了，你要是去公厕记得憋口气，有些隔间里好像藏着离谱玩意儿……",
+	],
+	15: [ # 乔治（细框眼镜 / 格纹领灰马甲）
+		"穿这身格纹领灰马甲走在校园里，是不是有点学院派学霸那味儿了？",
+		"地理老师说把中国地图印在脑子里，我脑子里现在只精准印着校门口小吃摊的坐标。",
+		"我刚总结了一套圆锥曲线二级结论，虽然考场上十次有八次还是忘了怎么代公式。",
+		"揽月楼东侧这边视野可好了，下课趴栏杆吹风看楼下人来人往特别解压。",
+		"你有没有这种经历：做题做到半夜突然灵感爆发，结果第二天一看发现算错了个负号。",
+		"别光顾着埋头刷题了，偶尔停下来看看红砖楼和蓝天白云，心情会好很多。",
+	],
+	16: [ # 张兑（高丸子头 / 浅蓝针织开衫）
+		"扎个高丸子头写作业利索多了，低头算题再也不会有碎头发垂下来挡眼睛。",
+		"浅蓝针织开衫配咱们学校红砖墙拍照特别出片，改天毕业照就在这拍吧！",
+		"刚才默写文言文卡壳了一整句，交卷后走出教室门口突然灵光一闪全想起来了，气死！",
+		"每次上完两节连堂数学课，我都觉得自己需要立刻去操场跑两圈才能重启大脑。",
+		"腾飞楼前这几棵大树真好看，风一吹叶子沙沙响，站树荫底下都不想回班了。",
+		"加油呀，不管下次模拟考第几名，只要比上一次多弄懂两道错题就是血赚！",
+	],
+	17: [ # 洋洋（短发 / 白短袖）
+		"我这人主打一个心态好，卷子发下来先看名字写对没有，写对了就已经成功一半。",
+		"白短袖就是容易沾碳素笔墨水，我袖口上已经集齐红黑蓝三种颜色的战斗勋章了。",
+		"刚才路过年级办公室门口吓我一跳，还以为石主任要喊我进去喝茶谈心呢。",
+		"下课去接水永远要排长队，等轮到我打满半杯，上课铃就已经开始催命了。",
+		"听说有人在校园里动手打架被老师撞见，石主任那招飞踹可不是开玩笑的！",
+		"等放学一起去操场散散步吧，看看夕阳吹吹晚风，一天的疲惫全消了。",
+	],
+	18: [ # 纯情学妹（米白波点帽 / 条纹领针织衫）
+		"学长学姐们高三真的好拼呀，路过揽月楼二楼都能听见你们超响亮的早读声！",
+		"你看我这顶米白波点帽好看吗？带点小心心图案，走在校园里心情都会变甜甜的。",
+		"听说揽月楼二楼高三八班和九班的大神特别多，以后我有不会的题能来请教吗？",
+		"校园里突然飘起粉粉的樱花瓣和金色光斑，配着红砖教学楼好像日漫里的场景呀！",
+		"湖心亭那边荷花和小桥好浪漫，每次放学我都喜欢绕过去多看两眼再回宿舍。",
+		"祝学长学姐高考金榜题名，每一道蒙的题都能精准踩中正确答案！",
+	],
+	19: [ # 张一北（层次中长发 / 藏青运动服）
+		"穿藏青运动服最舒服了，跑操不用换衣服，下课去抢饭迈步幅度都能比别人大一截！",
+		"大课间跑操我最喜欢卡在队伍中间，跟着节奏稳稳跑完两圈，一点都不掉队。",
+		"湖心亭东边这条路我天天走，水波晃着阳光的时候看一眼整个人都神清气爽。",
+		"刚才物理老师在黑板上画受力分析图，画了七八个箭头，我看完直接原地晕车了。",
+		"高三体能也很重要啊，你看那些一写题就困的，多半是缺一场痛快的运动。",
+		"别老愁眉苦脸的啦，走，去健身区扭两下腰，烦恼全给它甩飞！",
+	],
+	20: [ # 赵博（圆框眼镜 / 豆沙粉连帽衫）
+		"谁说男生不能穿豆沙粉连帽衫？显白又温柔，走在南门广场回头率拉满好吧！",
+		"每次数学考完对答案，我都祈祷大家算的都不一样，这样说明大家都不会。",
+		"你发现没，晚自习只要教室安静三分钟，班主任的脸就一定会准时出现在后门玻璃窗上。",
+		"我刚才数了数，从南大门走到宿舍区一共要经过四栋红砖楼，走三年都走出感情了。",
+		"借我支红笔改错题呗？我的红笔昨天不知道又滚到哪个同桌桌子底下了。",
+		"要是哪天食堂突然免费加鸡腿，我愿意主动去黑板前背三遍《离骚》！",
+	],
+	21: [ # 胖东（短刺发 / 荧光绿短袖 / 双肩包）
+		"我这件荧光绿短袖简直是全操场最亮的显眼包，隔着两百米石主任都能精准锁定我！",
+		"操场西北围墙外那个黄色大塔吊天天杵在那儿，我都快毕业了它咋还没盖完呢？",
+		"下课去操场踢两脚球或者溜达一圈，比趴桌子上越睡越晕强一百倍。",
+		"刚才打饭我特客气喊了声阿姨好，阿姨居然手没抖，给我多盛了两块排骨，赢麻了！",
+		"别看我平时嘻嘻哈哈的，回教室写起理综压轴题来那也是六亲不认的认真。",
+		"运动场跑道踩起来真带劲，要是体育课每周能排五节就好了！",
+	],
+	22: [ # 刘主任（短发 / 深蓝衬衫）
+		"晚自习期间保持绝对安静！交头接耳的我都听得清清楚楚，别抱侥幸心理。",
+		"离高考没剩几天了，每一分钟都要用在刀刃上，别在走廊里三五成群闲逛。",
+		"请假出二门必须我和石主任两人都签字才算假条生效，手续一定要规范。",
+		"巡查一圈下来，绝大多数同学都在踏实埋头刷题，这劲头要一直保持下去！",
+		"课间可以出来活动放松，但绝不允许追逐打闹、动手起冲突，听见没有？",
+		"早读晚读声音放开，精气神提起来，高三拼的就是这股子韧劲！",
+	],
+	23: [ # 石主任（短寸 / 灰长羽绒服）
+		"快点，会不会！铃都响了还在外面晃悠啥，赶紧回班早读去！",
+		"咋又来找我签假条？一个星期请三次假，你那球事咋真多！",
+		"在学校里给我老老实实学习，敢动手打架被我撞见，直接一脚给你安排明白！",
+		"上课敢趴桌上打瞌睡？赶紧给我站起来清醒清醒，怒气值都要被你们气爆表了！",
+		"大课间跑操排面走齐喽，谁在后头磨洋工偷懒我站台上一眼就看见了！",
+		"虽然平时凶你们凶得狠，但主任心里比谁都盼着你们个个考上好大学。",
+	],
+	24: [ # 沈笑傲（细框眼镜 / 藏蓝连衣裙）
+		"站在揽月楼前看着校园里樱花瓣慢慢落下来，高三紧张的心情一下子温柔了好多。",
+		"英语听力试音的时候我总是最紧张，生怕突然听漏一个关键词整道大题全军覆没。",
+		"每次把错题本工工整整贴完一页，心里就特别有成就感，像在给未来攒底气。",
+		"你看教学楼外墙那些标语，刚进高一觉得好严肃，到了高三才发现字字戳心。",
+		"下课别老盯着手机和黑板了，多看看远处的绿树和蓝天，保护一下眼睛呀。",
+		"等高考完的那个夏天，我们一定要把新郑实高的每个角落再慢慢走一遍。",
+	],
+	25: [ # 鸭梨（九班数学 / 白短袖窄框眼镜）
+		"这道函数与导数压轴题其实不难，把切线放缩思路一打通，三步就能出答案！",
+		"每次考试我都强调计算别粗心，多少同学思路全对结果最后一步算错正负号，太可惜了。",
+		"刚才讲评的那张数学卷子，错题今晚晚自习必须整理进错题本，明天我抽查。",
+		"九班的同学脑子都活，就是有时候眼高手低，觉得听懂了不动笔算，一上考场就卡壳。",
+		"有哪道立体几何或者圆锥曲线卡住了，下课直接拿草稿纸来办公室找我讲！",
+		"数学提分没有捷径，把每天这几道中档题稳稳拿下，一百二三十分轻轻松松。",
+	],
+	26: [ # 阿岳（九班生物 / 低发髻杏色长裙）
+		"遗传规律和 DNA 复制这两块是高考必考重点，碱基互补配对原则千万别再算反了。",
+		"生物虽然被称为理科里的文科，但光死记硬背不行，要把细胞代谢的逻辑串成一张网。",
+		"下课出来晒晒太阳，看看校园里的花草树木，正好复习一下生态系统和光合作用！",
+		"实验设计题记住对照原则和单一变量原则，把答题模板吃透，大题拿满分不难。",
+		"你们高三学习强度大，熬夜刷题虽然拼，但神经元也要休息，午休记得眯一会儿。",
+		"九班这阵子生物平均分涨得挺明显，继续稳住，高考理综生物绝不能拖后腿！",
+	],
+	27: [ # 燕燕（九班语文 / 灰上衣银吊坠）
+		"最近是不是压力有点大？觉得累了就出来走走，或者找老师聊聊天，别自己硬扛。",
+		"古诗文阅读先抓意象和情感基调，再结合注释联系作者生平，主旨自然就出来了。",
+		"作文平时多留意身边真实鲜活的人和事，写出真情实感比生搬硬套华丽词藻动人得多。",
+		"早读声音响亮起来，书读百遍其义自见，每天晨读二十分钟的积累高考时会回馈你的。",
+		"看着你们从刚进班时的青涩到现在独当一面，老师打心底里为九班每个孩子骄傲。",
+		"成绩起伏太正常了，一次周考代表不了结局，调整好心态和作息才是最重要的。",
+	],
+	28: [ # 须佩（九班物理 / 短发黑上衣）
+		"牛顿第二定律和动能定理是力学的两条腿，受力分析图画对了，题目就解开一半！",
+		"带电粒子在复合场里的运动别慌，先把轨迹圆心找准，几何关系列出来就迎刃而解。",
+		"很多同学一看到物理题干长就发怵，其实把多余情景剥掉，核心就是几个基本模型。",
+		"实验题游标卡尺和螺旋测微器读数不要丢冤枉分，考前再多练两遍保准稳拿。",
+		"学物理讲究一个透彻，别满足于套公式凑出答案，多问一句物理过程到底怎么发生的。",
+		"下课别老闷着，去操场呼吸点新鲜空气，脑子清醒了做电磁感应题才不容易绕晕。",
+	],
+	29: [ # 张旭（半框眼镜 / 藏青卫衣 / 高三九班体育委员）
+		"我是高三九班体育委员张旭！今天天气正好，操场再加练两圈热热身！",
+		"猴子别想躲在看台后面偷懒啊，迈开腿跟上我的节奏，一二一走起来！",
+		"在操场按 E 喊我带队，咱仨一起给猴子制定魔鬼减肥特训计划！",
+		"跑操排面都给我对齐喽，步调一致喊口号才有咱们高三九班的气势！",
+		"学累了就来操场跑个八百米出出汗，回去写数学卷子脑子转得比谁都快。",
+		"我这藏青卫衣配运动鞋就是为操场生的，待会儿有空咱俩比比谁冲刺快？",
+	],
+	30: [ # 涵涵（奶油毛绒大兜帽 / 细框大眼镜 / 深栗长直发 —— 自然清爽的高三日常）
+		"今天风有点凉，幸好把这件带毛绒帽子的外套穿出来了。",
+		"别听牛牛老发传单啦，不过他家店里做出来的发型确实还行。",
+		"操场门口那几棵樱花树开得真好看，下课过来吹吹风挺舒服的。",
+		"眼镜刚才有点起雾，擦干净看夕阳照在教学楼上还挺好看的。",
+		"牛牛走挺快，我先跟过去，待会儿晚自习前还得背两页单词。",
+		"放学路过湖心亭顺便看看水里的锦鲤，感觉一天的卷子都没那么累了。",
+	],
+}
+
+# 纯净赏景模式下的温和校园台词（完全不含打架/厕所便便梗）
+const PURE_LINES = [
+	"今天天空的云真好看，蓝天白云配红砖教学楼特别出片。",
+	"湖心亭边微风吹过来真舒服，高三难得这么安静的午后。",
+	"这几棵大树枝叶随风轻摆，站在树荫下凉快多了。",
+	"放学后的校园逛起来好怀念，每个角落都有青春的影子。",
+	"听说南门广场和湖心亭附近能收集不少校园纪念章呢。",
+	"黄昏时候按 T 切一下晚霞看看，教学楼亮起灯的时候特别温柔。",
+	"好久没在母校慢慢散步了，愿大家以后都前程似锦！",
+	"博闻楼前那排草坪和小花开得真不错，风一吹还有花瓣飘落。",
+	"每次走到南门双地球广场，都会想起刚踏进实高大门的那一天。",
+	"校园里的红砖墙和操场跑道，装满了我们三年的笑声和汗水。",
+]
+
+const PLACE_LINES = {
+	"餐厅": [
 		"今天的汤咋这么淡，跟白开水刷锅似的。",
 		"二楼窗口阿姨手一抖，我的肉块全掉回盆里了。",
 		"趁下课赶紧来抢饭，晚两分钟糖醋里脊就没了！",
 		"西餐厅二楼清真窗口的拌面今天闻着还挺香。",
 		"吃太饱等会儿午休肯定秒睡，别忘了叫我啊。",
+		"下课铃一响全班化身百米飞人，只为抢食堂第一波热菜！",
 	],
-	"厕所":[
+	"厕所": [
 		"咱这厕所味儿是真冲，每次进门都得提前憋口气！",
 		"刚才进去差点吓一跳，坑里怎么好像有个东西在冲我笑？",
 		"下课十分钟，排队上厕所就占了八分钟。",
 		"这洗手池水好凉，不过洗完倒挺清醒的。",
 	],
-	"操场":[
+	"操场": [
 		"操场外面那个大黄塔吊天天立在那，也不知道啥时候盖完。",
 		"大课间跑操能不能慢点，跑两圈腿都在打颤。",
 		"在这跑道上吹着风散步，比闷在教室刷题舒服多了。",
 		"你看猴子又在操场晃悠，按 E 喊张旭带他减肥吧！",
+		"体育课只要不被数学老师占领，操场就是全校最快乐的地方。",
 	],
-	"健身区":[
+	"健身区": [
 		"博闻楼西边这几个健身器材挺好玩，下课来扭两下腰。",
 		"那个太空漫步机滑起来挺解压，就是别晃太猛摔下来。",
 		"揉两下太极转盘，感觉肩膀写作业写酸的劲儿缓过来了。",
 	],
-	"湖心亭":[
-		"湖边这草丛和野花开得真不错，拍照肯定好看。",
-		"每次考砸了就喜欢来湖心亭吹吹风，看着水面心情能好点。",
+	"湖心亭": [
+		"湖边这草丛和野花随风摇曳，配上飘落的花瓣拍照肯定好看。",
+		"每次考砸了就喜欢来湖心亭吹吹风，看着清澈水面心情能好点。",
 		"你听风吹树叶沙沙响，高三难得有这么安静的一会儿。",
+		"站在小桥上看荷花和水波光影，连复习的压力都轻了一半。",
 	],
-	"教学楼":[
+	"教学楼": [
 		"刚才数学最后一道大题，我连题目给的条件都没看懂……",
 		"早读困得眼皮直打架，站着都能差点睡过去。",
 		"嘘，小点声，石主任刚从走廊那边巡逻过去了！",
 		"晚自习千万别乱说话，刘主任耳朵灵得很。",
 		"讲个冷笑话：为什么数学书总是不开心？因为题目太多了。",
+		"黄昏以后教室里的灯一亮，整个教学楼看起来特别温暖。",
 	],
-	"宿舍":[
+	"宿舍": [
 		"午休一共就那么点时间，刚躺下闭眼铃就响了。",
 		"昨晚熄灯后差点被夜巡抓到，吓出一身冷汗。",
 		"这宿舍走廊敞亮多了，就是早上起床实在太难熬。",
+		"真希望宿舍和教室之间修一条自动传送带，早读就能多睡十分钟。",
 	],
-	"广场":[
+	"广场": [
 		"好想快点放学，去南门外买杯冰奶茶喝啊。",
-		"你看今天天上的云真立体，蓝天白云看着就舒坦。",
+		"你看今天天上的云真立体，蓝天白云配红砖楼看着就舒坦。",
 		"在学校里别随便动手打架，被老师看见石主任真会来踹你！",
+		"抬头看求真楼上那几个金色大字，每次走过都觉得特别有精神。",
 	],
 }
 
-# 每个角色拥有独立的个性风格池（按 ID 分流，绝不千人一面）
-const PERSONA_POOLS=[
-	["今天这风吹得发型都要乱了，你帮我看看整齐不？","放学去南门买文具不？我笔芯又写空两根了。","每次月考前我都觉得自己要凉，结果考完还行。"],
-	["饿了饿了，感觉刚吃完早饭两节课就消化光了。","你刚才看见食堂今天贴的新菜单了吗？","其实只要不挂科，每天能吃饱喝足就挺幸福。"],
-	["我刚算了道物理压轴题，草稿纸写满三页才算对。","待会儿借我抄一下……不对，借鉴一下你的笔记！","这栋楼的楼梯爬多了，感觉体能都变好了。"],
-	["听说隔壁班昨天有人在教室偷偷吃泡面被抓了。","别看我走得慢，其实我是在边走边背政治大题。","讲个笑话：小明去操场减肥，跑了两步就去买烤肠了。"],
-	["哎呀别老提减肥的事了，我这叫壮实！","刚才跑两步差点喘不上气，张旭带得也太快了。","要是食堂鸡腿能管够，我愿意多跑一圈！"],
-	["感觉这一届高三时间过得飞快，一转眼就快毕业了。","咱们学校红砖楼配上今天的蓝天，还真挺上镜的。","等放学后咱们再把校园各个角落逛一遍吧。"],
-]
-
-const PURE_LINES=[
-	"今天天空的云真好看，蓝天白云配红砖教学楼特别出片。",
-	"湖心亭边微风吹过来真舒服，高三难得这么安静的午后。",
-	"这几棵大树枝叶真茂盛，站在树荫下凉快多了。",
-	"放学后的校园逛起来好怀念，每个角落都有以前的影子。",
-	"听说南门广场和湖心亭附近能收集不少校园纪念章呢。",
-	"黄昏时候按 T 切一下晚霞看看，操场和湖面会变得特别温柔。",
-	"好久没在母校慢慢散步了，愿大家以后都前程似锦！",
-	"博闻楼前那排草坪和小花开得真不错，适合停下来看会儿风景。",
-]
-
-const TEACHER_LINES=[
+const TEACHER_LINES = [
 	"下课别在走廊疯跑，注意安全。",
 	"抓紧时间复习，距离高考没剩多少天了！",
 	"刚才那道题搞懂了没有？不懂来办公室问我。",
@@ -80,246 +333,280 @@ const TEACHER_LINES=[
 	"在校园里文明相处，不许追逐打闹！",
 ]
 
-const HIT_LINES=[
+const HIT_LINES = [
 	"哎哟！干嘛打我啊！",
 	"别动手！小心石主任看见过来踹你！",
 	"喂！再打我可要还手了！",
 	"住手住手，有话好好说！",
 ]
 
-const COUNTER_LINES=[
+const COUNTER_LINES = [
 	"敢打我？吃我一拳！",
 	"真当我好欺负啊？接招！",
 	"你先动手的，别怪我还手！",
 ]
 
-const CRY_LINES=[
+const CRY_LINES = [
 	"呜呜呜……别打了，我要去告诉石主任！",
 	"哇的一声哭出来了……救命啊！",
 	"太欺负人了，呜呜呜我先跑了！",
 ]
 
-const POLY_ROUTES={
-	0:[Vector3(-18,.055,99),Vector3(18,.055,99),Vector3(24,.055,86),Vector3(-18,.055,86)],
-	1:[Vector3(-48,.055,41),Vector3(-2,.055,41),Vector3(-2,.055,34),Vector3(-48,.055,34)],
-	2:[Vector3(21,.055,13),Vector3(81,.055,13),Vector3(91,.055,19.48),Vector3(97.8,.055,19.48),Vector3(106,.055,16.75)],
-	3:[Vector3(59,.055,-54),Vector3(64,.055,-18),Vector3(81,.055,5.52),Vector3(91,.055,5.52),Vector3(105,.055,8.25)],
-	5:[Vector3(28,.055,99),Vector3(34,.055,70),Vector3(56,.055,70),Vector3(56,.055,96)],
-	8:[Vector3(-82,.055,-14),Vector3(-83,.055,-34),Vector3(-80,.055,14),Vector3(-80,.055,32.48),Vector3(-96,.055,29.75)],
-	9:[Vector3(-87,.055,-61),Vector3(-80,.055,-20),Vector3(-80,.055,18.52),Vector3(-87.6,.055,18.52),Vector3(-96,.055,21.25)],
-	12:[Vector3(23,.055,-14),Vector3(60,.055,-56),Vector3(42,.055,-74),Vector3(-35.5,.055,-42)],
-	13:[Vector3(5,.055,-94.27),Vector3(55,.055,-94.27),Vector3(55,.055,-72),Vector3(5,.055,-72)],
-	14:[Vector3(63,.055,-56),Vector3(63,.055,-24),Vector3(82,.055,-24),Vector3(82,.055,-40),Vector3(63,.055,-40)],
-	19:[Vector3(61,.055,-51),Vector3(61,.055,-20),Vector3(30,.055,-16),Vector3(-28,.055,-68)],
-	29:[Vector3(-156,.055,-74),Vector3(-156,.055,-22),Vector3(-142,.055,-22),Vector3(-142,.055,-74)],
+const POLY_ROUTES = {
+	0: [Vector3(-18, .012, 99), Vector3(18, .012, 99), Vector3(22, .012, 86), Vector3(-18, .012, 86)],
+	1: [Vector3(-48, .012, 41), Vector3(-2, .012, 41), Vector3(-2, .012, 36.2), Vector3(-48, .012, 36.2)],
+	2: [Vector3(21, .012, 13), Vector3(81, .012, 13), Vector3(81, .012, -10), Vector3(60, .012, -10), Vector3(60, .012, 13)],
+	3: [Vector3(60, .012, -54), Vector3(60, .012, -14), Vector3(81, .012, -14), Vector3(81, .012, 13)],
+	5: [Vector3(28, .012, 99), Vector3(28, .012, 82), Vector3(-18, .012, 82), Vector3(-18, .012, 99)],
+	8: [Vector3(-82, .012, -14), Vector3(-105, .012, -14), Vector3(-105, .012, 13), Vector3(-63, .012, 13), Vector3(-63, .012, -14)],
+	9: [Vector3(-90, .012, -61), Vector3(-63, .012, -61), Vector3(-63, .012, -14), Vector3(-105, .012, -14), Vector3(-105, .012, -61)],
+	12: [Vector3(23, .012, -14), Vector3(60, .012, -14), Vector3(60, .012, -66), Vector3(-55.5, .012, -66), Vector3(-55.5, .012, -14)],
+	13: [Vector3(5, .012, -95.5), Vector3(60, .012, -95.5), Vector3(60, .012, -66), Vector3(5, .012, -66)],
+	14: [Vector3(60, .012, -58), Vector3(60, .012, -14), Vector3(82, .012, -14), Vector3(82, .012, 13), Vector3(60, .012, 13)],
+	19: [Vector3(60, .012, -52), Vector3(60, .012, -14), Vector3(-18, .012, -14), Vector3(-63, .012, -14), Vector3(-63, .012, -52)],
+	29: [Vector3(-156, .012, -74), Vector3(-156, .012, -22), Vector3(-142, .012, -22), Vector3(-142, .012, -74)],
 }
 
-var poly_lengths={}
-var npc_prog={}
-var engaged_id=-1
-var active_id=-1
-var active_name=""
-var active_text=""
-var active_ttl=0.0
-var auto_cd={}
-var spoken={}
-var nearest_id=-1
-var nearest_name=""
-var nearest_pos=Vector3.ZERO
-var rng=RandomNumberGenerator.new()
+const SCHOOL_MOOD_LINES = {
+	"早读": [
+		"（哈欠）这才六点半，眼皮重得像挂了两块砖……",
+		"快站直大声读，石主任刚才在走廊探头看呢！",
+		"古诗词背了三遍还是记不住下一句，太折磨了。",
+		"每天早读嗓子都要冒烟了，不过背完一篇还挺爽的。",
+	],
+	"饭点": [
+		"终于干饭了！走快点，晚两分钟二楼窗口就要排长队！",
+		"刚才在教室饿得肚子咕咕叫，今天必须多打点肉。",
+		"别光顾着聊天啦，赶紧去餐厅抢位子！",
+		"今天希望食堂阿姨手稳一点，千万别把我最后一块肉抖掉！",
+	],
+	"上课": [
+		"嘘！认真听课，千万别被老师点名起来回答问题。",
+		"黑板上这道题思路有点绕，等下课借你笔记看一眼。",
+		"你咋还不回座位坐下？按 Ctrl+E 就能坐下听课！",
+		"刚才老师说这题送分，我怎么感觉是在送我走……",
+	],
+	"课间": [
+		"呼——总算下课了，坐了四十分钟腰都要僵了。",
+		"走，去楼下放放风，顺便去趟卫生间！",
+		"刚才那节课听懂没？我后半段差点魂都飞了。",
+		"课间十分钟过得跟十秒钟一样，一眨眼又要预备铃了。",
+	],
+	"午休": [
+		"好困啊，赶紧趴下睡二十分钟充充电。",
+		"别出声，午休吵醒大家要挨瞪的。",
+		"午休不睡，下午第一节物理课必掉线。",
+	],
+	"晚自习": [
+		"晚自习一写就是三小时，感觉笔芯都要磨冒烟了。",
+		"嘘，刘主任和石主任都在巡查，小声点别被抓！",
+		"等下晚自习回寝室我倒头就能睡着。",
+		"窗外灯火通明的，看着全班一起埋头写卷子莫名觉得很燃。",
+	],
+}
+
+var poly_lengths = {}
+var npc_prog = {}
+var engaged_id = -1
+var active_id = -1
+var active_name = ""
+var active_text = ""
+var active_ttl = 0.0
+var auto_cd = {}
+var spoken = {}
+var nearest_id = -1
+var nearest_name = ""
+var nearest_pos = Vector3.ZERO
+var rng = RandomNumberGenerator.new()
 
 func _init():
 	rng.randomize()
 	for id in POLY_ROUTES:
-		var pts:Array=POLY_ROUTES[id]
-		var total=0.0
-		for i in range(pts.size()-1):
-			total+=pts[i].distance_to(pts[i+1])
-		poly_lengths[id]=maxf(total,0.1)
+		var pts: Array = POLY_ROUTES[id]
+		var total = 0.0
+		for i in range(pts.size() - 1):
+			total += pts[i].distance_to(pts[i + 1])
+		poly_lengths[id] = maxf(total, 0.1)
 
-func detect_place(pos:Vector3)->String:
-	if (pos.x>76 and pos.x<124 and pos.z>0 and pos.z<25) or (pos.x>-114 and pos.x<-74 and pos.z>14 and pos.z<37):
+func detect_place(pos: Vector3) -> String:
+	if (pos.x > 76 and pos.x < 124 and pos.z > 0 and pos.z < 25) or (pos.x > -114 and pos.x < -74 and pos.z > 14 and pos.z < 37):
 		return "厕所"
-	if (pos.x>60 and pos.x<116 and pos.z>-62 and pos.z<-18) or (pos.x>-108 and pos.x<-62 and pos.z>-58 and pos.z<-10):
+	if (pos.x > 60 and pos.x < 116 and pos.z > -62 and pos.z < -18) or (pos.x > -108 and pos.x < -62 and pos.z > -58 and pos.z < -10):
 		return "餐厅"
-	if pos.x<-112 and pos.z>-122 and pos.z<16:
+	if pos.x < -112 and pos.z > -122 and pos.z < 16:
 		return "操场"
-	if pos.x>-42 and pos.x<-26 and pos.z>-54 and pos.z<-28:
+	if pos.x > -42 and pos.x < -26 and pos.z > -54 and pos.z < -28:
 		return "健身区"
-	if pos.x>24 and pos.x<66 and pos.z>-64 and pos.z<-16:
+	if pos.x > 24 and pos.x < 66 and pos.z > -64 and pos.z < -16:
 		return "湖心亭"
-	if pos.z<-66:
+	if pos.z < -66:
 		return "宿舍"
-	if pos.z>-18 and pos.z<48 and absf(pos.x)<66:
+	if pos.z > -18 and pos.z < 48 and absf(pos.x) < 66:
 		return "教学楼"
 	return "广场"
 
-func advance_route(id:int,dt:float,offset:float,src:Vector3,dst:Vector3,length:float)->Array:
-	# 使用每个 NPC 独立的路径累计进度，停下对话后从原地平滑继续，彻底告别瞬移
+func advance_route(id: int, dt: float, offset: float, src: Vector3, dst: Vector3, length: float, speed_mult: float = 1.0) -> Array:
 	if not npc_prog.has(id):
-		npc_prog[id]=offset
-	var spd=1.55 if POLY_ROUTES.has(id) else 1.43
-	npc_prog[id]=float(npc_prog[id])+dt*spd
-	var prog:float=float(npc_prog[id])
+		npc_prog[id] = offset
+	var spd = (1.55 if POLY_ROUTES.has(id) else 1.43) * speed_mult
+	npc_prog[id] = float(npc_prog[id]) + dt * spd
+	var prog: float = float(npc_prog[id])
 	if POLY_ROUTES.has(id):
-		var pts:Array=POLY_ROUTES[id]
-		var L:float=poly_lengths[id]
-		var t=fposmod(prog,2.0*L)
-		var forward=t<L
-		var d=t if forward else (2.0*L-t)
-		for i in range(pts.size()-1):
-			var a:Vector3=pts[i]
-			var b:Vector3=pts[i+1]
-			var seg=a.distance_to(b)
-			if d<=seg or i==pts.size()-2:
-				var r=clampf(d/maxf(seg,0.001),0.0,1.0)
-				var pos=a.lerp(b,r)
-				var dir=(b-a) if forward else (a-b)
-				return [pos,dir]
-			d-=seg
-	var L2=maxf(length,0.001)
-	var t2=fposmod(prog,2.0*L2)
-	var back=t2>=L2
-	var ratio=1.0-absf(1.0-t2/L2)
-	return [src.lerp(dst,ratio),src-dst if back else dst-src]
+		var pts: Array = POLY_ROUTES[id]
+		var L: float = poly_lengths[id]
+		var t = fposmod(prog, 2.0 * L)
+		var forward = t < L
+		var d = t if forward else (2.0 * L - t)
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var seg = a.distance_to(b)
+			if d <= seg or i == pts.size() - 2:
+				var r = clampf(d / maxf(seg, 0.001), 0.0, 1.0)
+				var pos = a.lerp(b, r)
+				var dir = (b - a) if forward else (a - b)
+				return [pos, dir]
+			d -= seg
+	var L2 = maxf(length, 0.001)
+	var t2 = fposmod(prog, 2.0 * L2)
+	var back = t2 >= L2
+	var ratio = 1.0 - absf(1.0 - t2 / L2)
+	return [src.lerp(dst, ratio), src - dst if back else dst - src]
 
-func sample_route(id:int,elapsed:float,offset:float,src:Vector3,dst:Vector3,length:float)->Array:
-	return advance_route(id,0.016,offset,src,dst,length)
+func sample_route(id: int, _elapsed: float, offset: float, src: Vector3, dst: Vector3, length: float) -> Array:
+	return advance_route(id, 0.016, offset, src, dst, length)
 
-const SCHOOL_MOOD_LINES={
-	"早读":[
-		"（哈欠）这才六点半，眼皮重得像挂了两块砖……",
-		"快站直大声读，石主任刚才在走廊探头看呢！",
-		"古诗词背了三遍还是记不住下一句，太折磨了。",
-	],
-	"饭点":[
-		"终于干饭了！走快点，晚两分钟二楼窗口就要排长队！",
-		"刚才在教室饿得肚子咕咕叫，今天必须多打点肉。",
-		"别光顾着聊天啦，赶紧去餐厅抢位子！",
-	],
-	"上课":[
-		"嘘！认真听课，千万别被老师点名起来回答问题。",
-		"黑板上这道题思路有点绕，等下课借你笔记看一眼。",
-		"你咋还不回座位坐下？按 F 或 Ctrl+E 就能坐下听课！",
-	],
-	"课间":[
-		"呼——总算下课了，坐了四十分钟腰都要僵了。",
-		"走，去楼下放放风，顺便去趟卫生间！",
-		"刚才那节课听懂没？我后半段差点魂都飞了。",
-	],
-	"午休":[
-		"好困啊，赶紧趴下睡二十分钟充充电。",
-		"别出声，午休吵醒大家要挨瞪的。",
-	],
-	"晚自习":[
-		"晚自习一写就是三小时，感觉笔芯都要磨冒烟了。",
-		"嘘，刘主任和石主任都在巡查，小声点别被抓！",
-		"等下晚自习回寝室我倒头就能睡着。",
-	],
-}
-
-func school_period_key(title:String)->String:
-	if title in ["早读","晚读"]:return "早读"
-	if title in ["早餐","午餐","晚餐"]:return "饭点"
-	if title=="课间休息":return "课间"
-	if title in ["午休","熄灯后","深夜","下晚自习 · 回寝"]:return "午休"
-	if title.contains("晚自习"):return "晚自习"
-	if title.ends_with("节") or title.contains("自习"):return "上课"
+func school_period_key(title: String) -> String:
+	if title in ["早读", "晚读"]: return "早读"
+	if title in ["早餐", "午餐", "晚餐"]: return "饭点"
+	if title == "课间休息": return "课间"
+	if title in ["午休", "熄灯后", "深夜", "下晚自习 · 回寝"]: return "午休"
+	if title.contains("晚自习"): return "晚自习"
+	if title.ends_with("节") or title.contains("自习"): return "上课"
 	return ""
 
-func pick_line(id:int,is_teacher:bool,pos:Vector3=Vector3.ZERO,period_title:String="",pure_mode:bool=false)->String:
-	var pool:Array=[]
+func _is_pure_safe(line: String) -> bool:
+	for bad in ["打架", "踹", "拳", "坑里", "公厕", "厕所", "屎", "臭"]:
+		if line.contains(bad):
+			return false
+	return true
+
+func pick_line(id: int, is_teacher: bool, pos: Vector3 = Vector3.ZERO, period_title: String = "", pure_mode: bool = false) -> String:
+	# 1. 构建该角色个人专属池（优先保证每人独享台词不重样）
+	var personal_pool: Array = []
+	if CHAR_LINES.has(id):
+		for s in CHAR_LINES[id]:
+			if not pure_mode or _is_pure_safe(s):
+				personal_pool.append(s)
+
+	# 2. 构建环境与时段呼应扩展池
+	var context_pool: Array = []
 	if pure_mode:
-		pool=TEACHER_LINES.duplicate() if is_teacher else PURE_LINES.duplicate()
-	elif id==7:
-		pool=[
-			"唉，吴文洵啥时候把我对象也放进来，我一个人好孤独啊。",
-			"最近家里生意不太好啊，看来我得拉点同学去我们在西亚斯门口开的美遇美甲美发店消费了。",
-		]
-	elif id==29:
-		pool=["我是体育委员张旭！今天操场再加练两圈！","猴子别偷懒，迈开腿跟上节奏！","跑操排面整齐点，一二一走起来！","按 E 喊我带队，咱仨一起给猴子减肥！"]
-	elif is_teacher:
-		pool=TEACHER_LINES.duplicate()
+		context_pool.append_array(TEACHER_LINES if is_teacher else PURE_LINES)
 	else:
-		if period_title!="":
-			var pk=school_period_key(period_title)
-			if pk!="" and SCHOOL_MOOD_LINES.has(pk):
-				pool.append_array(SCHOOL_MOOD_LINES[pk])
-		var place=detect_place(pos)
-		if PLACE_LINES.has(place):
-			pool.append_array(PLACE_LINES[place])
-		var p_idx=id%PERSONA_POOLS.size()
-		pool.append_array(PERSONA_POOLS[p_idx])
-	# 过滤该角色已经说过的句子，实现轮询不重复
-	if not spoken.has(id):spoken[id]=[]
-	var used:Array=spoken[id]
-	var fresh=[]
-	for s in pool:
-		if not used.has(s):fresh.append(s)
-	if fresh.is_empty():
+		if period_title != "":
+			var pk := school_period_key(period_title)
+			if pk != "" and SCHOOL_MOOD_LINES.has(pk):
+				context_pool.append_array(SCHOOL_MOOD_LINES[pk])
+		if is_teacher:
+			context_pool.append_array(TEACHER_LINES)
+		else:
+			var place := detect_place(pos)
+			if PLACE_LINES.has(place):
+				context_pool.append_array(PLACE_LINES[place])
+
+	if not spoken.has(id):
+		spoken[id] = []
+	var used: Array = spoken[id]
+
+	# 优先从未说过的个人专属台词中抽选（牛牛 100% 专讲打广告与想女朋友；其余角色 78% 专属 + 22% 场景呼应）
+	var fresh_personal: Array = []
+	for s in personal_pool:
+		if not used.has(s):
+			fresh_personal.append(s)
+	var fresh_context: Array = []
+	if id != 7:
+		for s in context_pool:
+			if not used.has(s) and not personal_pool.has(s):
+				fresh_context.append(s)
+
+	var chosen := ""
+	if not fresh_personal.is_empty() and (fresh_context.is_empty() or rng.randf() < 0.78):
+		chosen = fresh_personal[rng.randi() % fresh_personal.size()]
+	elif not fresh_context.is_empty():
+		chosen = fresh_context[rng.randi() % fresh_context.size()]
+	else:
+		# 该角色所有专属与场景句子都已说完一轮，清空记忆重新洗牌（且尽量避免紧跟上一句重复）
+		var last_line: String = used[-1] if not used.is_empty() else ""
 		used.clear()
-		fresh=pool
-	var chosen:String=fresh[rng.randi()%fresh.size()]
+		var all_pool: Array = personal_pool.duplicate()
+		if all_pool.is_empty():
+			all_pool = context_pool.duplicate()
+		if all_pool.size() > 1 and all_pool.has(last_line):
+			all_pool.erase(last_line)
+		chosen = all_pool[rng.randi() % all_pool.size()]
+
 	used.append(chosen)
 	return chosen
 
-func is_talking_with(id:int)->bool:
-	return (active_ttl>0.0 and active_id==id) or engaged_id==id
+func is_talking_with(id: int) -> bool:
+	return (active_ttl > 0.0 and active_id == id) or engaged_id == id
 
-func say_from(id:int,who:String,line:String,sec:float=4.2):
-	active_id=id
-	active_name=who
-	active_text=line
-	active_ttl=sec
+func say_from(id: int, who: String, line: String, sec: float = 4.6):
+	active_id = id
+	active_name = who
+	active_text = line
+	active_ttl = sec
 
-func on_hit(id:int,who:String):
-	say_from(id,who,HIT_LINES[rng.randi()%HIT_LINES.size()],2.8)
+func on_hit(id: int, who: String):
+	say_from(id, who, HIT_LINES[rng.randi() % HIT_LINES.size()], 2.8)
 
-func on_counter(id:int,who:String):
-	say_from(id,who,COUNTER_LINES[rng.randi()%COUNTER_LINES.size()],2.8)
+func on_counter(id: int, who: String):
+	say_from(id, who, COUNTER_LINES[rng.randi() % COUNTER_LINES.size()], 2.8)
 
-func on_cry(id:int,who:String):
-	say_from(id,who,CRY_LINES[rng.randi()%CRY_LINES.size()],3.8)
+func on_cry(id: int, who: String):
+	say_from(id, who, CRY_LINES[rng.randi() % CRY_LINES.size()], 3.8)
 
-func update(dt:float,player_pos:Vector3,students:Array,names:Array,teachers:Array,houzi_run:bool,houzi_id:int,player_fwd:Vector3=Vector3.ZERO,period_title:String="",pure_mode:bool=false):
-	if active_ttl>0.0:
-		active_ttl=maxf(0.0,active_ttl-dt)
-		if active_ttl<=0.0:
-			active_id=-1
-			active_text=""
-	for k in auto_cd.keys():
-		auto_cd[k]=maxf(0.0,auto_cd[k]-dt)
-	nearest_id=-1
-	nearest_name=""
-	var best_d=3.4
-	engaged_id=-1
+func update(dt: float, player_pos: Vector3, students: Array, names: Array, teachers: Array, houzi_run: bool, houzi_id: int, player_fwd: Vector3 = Vector3.ZERO, period_title: String = "", pure_mode: bool = false):
+	if active_ttl > 0.0:
+		active_ttl = maxf(0.0, active_ttl - dt)
+		if active_ttl <= 0.0:
+			active_id = -1
+			active_text = ""
+	for k in auto_cd:
+		var rem: float = float(auto_cd[k])
+		if rem > 0.0:
+			auto_cd[k] = maxf(0.0, rem - dt)
+	nearest_id = -1
+	nearest_name = ""
+	var best_d = 3.4
+	engaged_id = -1
 	for p in students:
-		var actor=p[0]
-		if not actor.visible:continue
-		if houzi_run and actor.index in [houzi_id,29]:continue
-		var diff=actor.position-player_pos
-		if absf(diff.y)>1.8:continue
-		diff.y=0.0
-		var d=diff.length()
-		if d<best_d:
-			best_d=d
-			nearest_id=actor.index
-			nearest_name=names[nearest_id]
-			nearest_pos=actor.position
-	# 只要玩家还在附近（< 3.4m）且面对着这个 NPC（或刚在聊天），他就一直停下来看着你，绝不自己走掉
-	if nearest_id>=0:
-		var to_npc=nearest_pos-player_pos
-		to_npc.y=0.0
-		var facing=(player_fwd.length()<0.1) or (to_npc.length()>0.01 and player_fwd.normalized().dot(to_npc.normalized())>0.2)
-		if facing or active_id==nearest_id:
-			engaged_id=nearest_id
-	if nearest_id>=0 and best_d<2.6 and active_ttl<=0.0 and float(auto_cd.get(nearest_id,0.0))<=0.0:
-		auto_cd[nearest_id]=16.0
-		say_from(nearest_id,nearest_name,pick_line(nearest_id,teachers.has(nearest_id),nearest_pos,period_title,pure_mode),4.2)
+		var actor = p[0]
+		if not actor.visible: continue
+		if houzi_run and actor.index in [houzi_id, 29]: continue
+		var diff = actor.position - player_pos
+		if absf(diff.y) > 1.8: continue
+		diff.y = 0.0
+		var d = diff.length()
+		if d < best_d:
+			best_d = d
+			nearest_id = actor.index
+			nearest_name = names[nearest_id]
+			nearest_pos = actor.position
+	if nearest_id >= 0:
+		var to_npc = nearest_pos - player_pos
+		to_npc.y = 0.0
+		var facing = (player_fwd.length() < 0.1) or (to_npc.length() > 0.01 and player_fwd.normalized().dot(to_npc.normalized()) > 0.2)
+		if facing or active_id == nearest_id:
+			engaged_id = nearest_id
+	if nearest_id >= 0 and best_d < 2.6 and active_ttl <= 0.0 and float(auto_cd.get(nearest_id, 0.0)) <= 0.0:
+		auto_cd[nearest_id] = 16.0
+		say_from(nearest_id, nearest_name, pick_line(nearest_id, teachers.has(nearest_id), nearest_pos, period_title, pure_mode), 4.6)
 
-func talk_nearest(teachers:Array,period_title:String="",pure_mode:bool=false)->bool:
-	if nearest_id<0:return false
-	auto_cd[nearest_id]=10.0
-	engaged_id=nearest_id
-	say_from(nearest_id,nearest_name,pick_line(nearest_id,teachers.has(nearest_id),nearest_pos,period_title,pure_mode),4.5)
+func talk_nearest(teachers: Array, period_title: String = "", pure_mode: bool = false) -> bool:
+	if nearest_id < 0: return false
+	auto_cd[nearest_id] = 10.0
+	engaged_id = nearest_id
+	say_from(nearest_id, nearest_name, pick_line(nearest_id, teachers.has(nearest_id), nearest_pos, period_title, pure_mode), 4.8)
 	return true
