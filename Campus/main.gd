@@ -4,6 +4,7 @@ const Overlay=preload("res://overlay.gd")
 const Player=preload("res://player.gd")
 var avatar=Player.new()
 var picker=preload("res://cast_menu.gd").new()
+var rhythm=preload("res://toilet_rhythm.gd").new()
 var body=CharacterBody3D.new()
 var camera=Camera3D.new()
 var hud=Overlay.new()
@@ -42,10 +43,23 @@ var sfx_shi_kick:AudioStreamPlayer
 var sfx_xh=[]
 var npc_taunt={} # 小黄专属欠揍挑衅状态
 var xh_hit_idx=0
+var xh_combo=0
+var xh_fx_list=[]
+var xh_fx_pool=[]
+var xh_star_mesh:BoxMesh=null
+var xh_orb_mesh:SphereMesh=null
+var xh_ring_mesh:TorusMesh=null
+var xh_mat_pink:StandardMaterial3D=null
+var xh_mat_gold:StandardMaterial3D=null
 const XH_LINES=[
 	"没吃饭吗？就这点力气？",
 	"哎呀！继续打呀，继续打！",
 	"打得好爽呀！再来两拳！",
+	"就这？给我挠痒痒呢！",
+	"左边再来一拳！别停呀！",
+	"嘿嘿嘿，根本打不动我！",
+	"好舒服，用力点再打两下！",
+	"打我呀打我呀，来打我呀！",
 ]
 const RESCUE_LINES=[
 	[23,"石主任","哎呀！同学千万冷静，别想不开啊，以后主任再也不踹你了！"],
@@ -175,6 +189,100 @@ func update_hit_fx(dt:float):
 			var sc=0.55+p*2.1
 			node.scale=Vector3.ONE*sc
 			node.rotation.y+=dt*8.0
+	update_xh_taunt_fx(dt)
+
+func _ensure_xh_fx_assets():
+	if xh_star_mesh!=null:return
+	xh_star_mesh=BoxMesh.new()
+	xh_star_mesh.size=Vector3(0.085,0.085,0.085)
+	xh_orb_mesh=SphereMesh.new()
+	xh_orb_mesh.radius=0.055
+	xh_orb_mesh.height=0.11
+	xh_ring_mesh=TorusMesh.new()
+	xh_ring_mesh.inner_radius=0.38
+	xh_ring_mesh.outer_radius=0.48
+	xh_ring_mesh.rings=18
+	xh_ring_mesh.ring_segments=6
+	xh_mat_pink=StandardMaterial3D.new()
+	xh_mat_pink.albedo_color=Color("ff6eb4")
+	xh_mat_pink.emission_enabled=true
+	xh_mat_pink.emission=Color("ff4fa3")
+	xh_mat_pink.emission_energy_multiplier=1.9
+	xh_mat_pink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	xh_mat_gold=StandardMaterial3D.new()
+	xh_mat_gold.albedo_color=Color("ffe45e")
+	xh_mat_gold.emission_enabled=true
+	xh_mat_gold.emission=Color("ffbf2e")
+	xh_mat_gold.emission_energy_multiplier=2.0
+	xh_mat_gold.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+
+func _create_xh_fx_node()->Node3D:
+	_ensure_xh_fx_assets()
+	var root=Node3D.new()
+	var ring=MeshInstance3D.new()
+	ring.mesh=xh_ring_mesh
+	ring.material_override=xh_mat_gold
+	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.rotation.x=PI*0.5
+	ring.position.y=0.14
+	root.add_child(ring)
+	for i in range(10):
+		var mi=MeshInstance3D.new()
+		mi.mesh=xh_orb_mesh if i%2==0 else xh_star_mesh
+		mi.material_override=xh_mat_pink if i%2==0 else xh_mat_gold
+		mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	add_child(root)
+	return root
+
+func spawn_xh_taunt_fx(pos:Vector3,combo:int):
+	var root:Node3D=xh_fx_pool.pop_back() if not xh_fx_pool.is_empty() else _create_xh_fx_node()
+	root.position=pos
+	root.visible=true
+	var heavy:bool=combo>=3
+	var ring:=root.get_child(0) as MeshInstance3D
+	if ring:
+		ring.visible=true
+		ring.material_override=xh_mat_pink if combo%2==0 else xh_mat_gold
+		ring.scale=Vector3.ONE*(1.25 if heavy else 0.92)
+	var dirs:Array=[]
+	for i in range(1,root.get_child_count()):
+		var ang:float=float(i-1)*TAU/10.0+randf_range(-0.18,0.18)
+		var spd:float=randf_range(0.55,1.15)*(1.25 if heavy else 1.0)
+		var up:float=randf_range(1.15,2.05)
+		dirs.append(Vector3(cos(ang)*spd,up,sin(ang)*spd))
+		var ch:=root.get_child(i) as MeshInstance3D
+		if ch:
+			ch.position=Vector3(cos(ang)*0.22,1.15+randf_range(-0.15,0.28),sin(ang)*0.22)
+			ch.scale=Vector3.ONE*(1.28 if heavy else 1.0)
+	xh_fx_list.append({"node":root,"t":0.95,"dur":0.95,"dirs":dirs})
+
+func update_xh_taunt_fx(dt:float):
+	for i in range(xh_fx_list.size()-1,-1,-1):
+		var fx:Dictionary=xh_fx_list[i]
+		fx["t"]=float(fx["t"])-dt
+		var node:Node3D=fx["node"]
+		if float(fx["t"])<=0.0:
+			node.visible=false
+			xh_fx_pool.append(node)
+			xh_fx_list.remove_at(i)
+		else:
+			var p:float=1.0-float(fx["t"])/float(fx["dur"])
+			var ring:=node.get_child(0) as MeshInstance3D
+			if ring:
+				ring.rotation.y+=dt*7.5
+				var rs:float=0.85+p*1.15
+				ring.scale=Vector3(rs,rs,rs)
+				ring.position.y=0.14+p*0.45
+			var dirs:Array=fx["dirs"]
+			var shrink:float=maxf(0.05,1.0-p*0.85)
+			for ci in range(1,node.get_child_count()):
+				var ch:=node.get_child(ci) as MeshInstance3D
+				if ch:
+					var dv:Vector3=dirs[ci-1]
+					ch.position+=dv*dt*(1.0-p*0.45)
+					ch.rotation+=Vector3(dt*6.0,dt*9.0,dt*5.0)
+					ch.scale=Vector3.ONE*shrink
 
 func damage_player(amount:float,knock_dir:Vector3=Vector3.ZERO):
 	player_hp=maxf(0.0,player_hp-amount)
@@ -340,18 +448,24 @@ func do_punch(hand_side:int=0):
 	away.y=0.0
 	if away.length()<0.05:away=fwd
 	else:away=away.normalized()
-	# 隐藏彩蛋：打小黄（id == 12）触发专属欠揍剧情，绝不逃跑、越打越爽！
+	# 隐藏彩蛋：打小黄（id == 12）触发专属超欠揍剧情，绝不逃跑、越打越爽、越打越贱！
 	if hid==12:
 		npc_hp[hid]=100.0
 		target_npc_id=hid
 		target_npc_ttl=4.5
-		cam_shake=maxf(cam_shake,0.10)
-		spawn_hit_fx(hit_actor.position+Vector3(0,1.22,0),false)
+		xh_combo=xh_combo+1 if npc_taunt.has(hid) else 1
+		cam_shake=maxf(cam_shake,0.14 if xh_combo>=3 else 0.10)
+		spawn_hit_fx(hit_actor.position+Vector3(0,1.22,0),xh_combo>=3)
+		spawn_xh_taunt_fx(hit_actor.position,xh_combo)
 		var line:String=XH_LINES[xh_hit_idx%XH_LINES.size()]
 		if not muted and sfx_xh.size()==3:
-			sfx_xh[xh_hit_idx%3].play()
+			var xp:AudioStreamPlayer=sfx_xh[xh_hit_idx%3]
+			xp.pitch_scale=clampf(0.98+float(xh_combo-1)*0.045,0.96,1.28)
+			xp.play()
+		var style:int=xh_hit_idx%4
 		xh_hit_idx+=1
-		npc_taunt[hid]={"t":2.2}
+		var base_y:float=float(npc_taunt[hid]["base_y"]) if npc_taunt.has(hid) else snap_ground_y(hit_actor.position,hit_actor.position.y)
+		npc_taunt[hid]={"t":2.8,"style":style,"hit_t":0.24,"combo":xh_combo,"line":line,"base_y":base_y}
 		chat.say_from(hid,"小黄",line,3.4)
 	else:
 		var cur_hp:float=float(npc_hp.get(hid,100.0))
@@ -973,6 +1087,11 @@ func handle_notice_panel(key)->bool:
 		return true
 	return true
 
+func on_rhythm_closed():
+	home=true
+	menu(true)
+	hud.queue_redraw()
+
 func home_input(key):
 	if handle_notice_panel(key):return
 	match key:
@@ -981,14 +1100,16 @@ func home_input(key):
 			notice_wait=0.0
 			hud.queue_redraw()
 			return
-		KEY_UP:home_choice=(home_choice+2)%3
-		KEY_DOWN,KEY_TAB:home_choice=(home_choice+1)%3
-		KEY_1,KEY_2,KEY_3:home_choice=key-KEY_1
+		KEY_UP:home_choice=(home_choice+3)%4
+		KEY_DOWN,KEY_TAB:home_choice=(home_choice+1)%4
+		KEY_1,KEY_2,KEY_3,KEY_4:home_choice=key-KEY_1
 		KEY_ENTER,KEY_KP_ENTER:pass
 		KEY_Q:get_tree().quit()
 		_:return
 	if key in [KEY_UP,KEY_DOWN,KEY_TAB,KEY_Q]:return
-	if home_choice==2:
+	if home_choice==3:
+		rhythm.open()
+	elif home_choice==2:
 		picker.open(false,true)
 	else:
 		fun_mode=(home_choice==1)
@@ -1309,6 +1430,8 @@ func _ready():
 	canvas.add_child(hud)
 	picker.game=self
 	canvas.add_child(picker)
+	rhythm.game=self
+	canvas.add_child(rhythm)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	travel(5 if OS.get_cmdline_user_args().has("entrance") else 0)
 	if OS.get_cmdline_user_args().has("walk"):walk_check()
@@ -1754,7 +1877,8 @@ const ROUTES=[
 	["教学区",60,15,60,32],
 	["运动场",-156,-72,-156,-24],
 	["牛牛身旁",-14,12.5,8,12.5],
-	["志远楼前",-93,93,-68,93]
+	["志远楼前",-93,93,-68,93],
+	["樱花广场",-94,13,-64,13]
 ]
 const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
@@ -1803,6 +1927,7 @@ func load_roster():
 	if not OS.has_feature("web") and not FileAccess.file_exists(ROSTER_FILE) and not valid.has(31):valid.append(31)
 	if not valid.has(WANG_ID):valid.append(WANG_ID)
 	if not valid.has(HANHAN_ID):valid.append(HANHAN_ID)
+	if not valid.has(32):valid.append(32)
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
 	if previous and valid.size()==17 and not valid.has(17):return
@@ -2002,7 +2127,7 @@ func mouse_captured():
 
 func wants_capture():
 	if testing or handheld or not focused or home:return false
-	return not (alt_free or available!="" or paused or map_on or picker.visible)
+	return not (alt_free or available!="" or paused or map_on or picker.visible or rhythm.visible)
 
 func sync_mouse_mode(gesture=false):
 	if testing or handheld:return
@@ -2110,6 +2235,9 @@ func _input(e):
 		update_input(e)
 		if available=="":sync_mouse_mode(pick)
 		return
+	if rhythm.visible:
+		rhythm.handle_input(e)
+		return
 	if handheld and (e is InputEventScreenTouch or e is InputEventScreenDrag):
 		touch_input(e)
 		return
@@ -2122,7 +2250,7 @@ func _input(e):
 	if e is InputEventMouseMotion:
 		if home and not picker.visible:
 			var hover=hud.button_key(e.position)
-			if hover in [KEY_1,KEY_2,KEY_3]:home_choice=hover-KEY_1
+			if hover in [KEY_1,KEY_2,KEY_3,KEY_4]:home_choice=hover-KEY_1
 			return
 		if mouse_captured():
 			var sens=LOOK_SENS*mouse_sens
@@ -2807,24 +2935,85 @@ func _process(dt):
 					npc_flee.erase(p[0].index)
 				continue
 			if npc_taunt.has(p[0].index):
-				# 小黄专属欠揍挑衅动作：双手叉腰/摇晃挺胸，越打越爽！
+				# 小黄专属超欠揍挑衅动作（4 套轮换 + Q弹橡皮糖受击形变 + 头顶粉金连击嘲讽弹幕）
 				var td:Dictionary=npc_taunt[p[0].index]
 				td["t"]=maxf(0.0,float(td["t"])-dt)
+				td["hit_t"]=maxf(0.0,float(td.get("hit_t",0.0))-dt)
+				var style:int=int(td.get("style",0))
+				var combo:int=int(td.get("combo",1))
+				var base_y:float=float(td.get("base_y",p[0].position.y))
 				var lp=body.position-p[0].position
 				lp.y=0.0
-				p[0].rotation.y=lerp_angle(p[0].rotation.y,atan2(-lp.x,-lp.z),minf(1.0,dt*12.0))
+				var face_yaw:float=atan2(-lp.x,-lp.z) if lp.length_squared()>0.01 else p[0].rotation.y
 				p[0].animate(dt,0.0,false)
-				var wig=sin(elapsed*11.0)
-				p[0].torso.rotation.z=wig*0.18
-				p[0].torso.rotation.x=0.14
-				for arm in p[0].limbs:
-					arm[2].rotation.x=0.35
-					arm[2].rotation.z=arm[4]*(0.55+wig*0.12)
-					arm[3].rotation.x=1.45
+				# 刚挨拳瞬间 Q 弹挤压回弹（越打越像快乐橡皮糖）
+				var ht:float=float(td["hit_t"])
+				if ht>0.0:
+					var sq:float=sin((ht/0.24)*PI)
+					p[0].scale=Vector3(1.0+0.24*sq,1.0-0.22*sq,1.0+0.24*sq)
+				else:
+					p[0].scale=Vector3.ONE
+				var wig:float=sin(elapsed*15.0)
+				var hop:float=absf(sin(elapsed*9.5))
+				if style==0:
+					# 招式 0：双手叉腰大幅度扭胯抖肩 + 原地嘚瑟小蹦跶
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,face_yaw+wig*0.22,minf(1.0,dt*14.0))
+					p[0].position.y=base_y+hop*0.13
+					p[0].torso.rotation=Vector3(0.24,wig*0.26,wig*0.36)
+					for arm in p[0].limbs:
+						arm[0].rotation.x=sin(elapsed*15.0)*arm[4]*0.32
+						arm[2].rotation.x=0.35
+						arm[2].rotation.z=arm[4]*(0.72+wig*0.18)
+						arm[3].rotation.x=1.55
+				elif style==1:
+					# 招式 1：斜身耸肩，右手冲玩家疯狂勾手指挑衅“来打我呀”
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,face_yaw+0.36,minf(1.0,dt*12.0))
+					p[0].position.y=base_y+absf(sin(elapsed*7.5))*0.06
+					p[0].torso.rotation=Vector3(0.14,-0.25,sin(elapsed*11.0)*0.24)
+					var beckon:float=0.5+0.5*sin(elapsed*18.0)
+					for arm in p[0].limbs:
+						if arm[4]>0:
+							arm[2].rotation.x=1.42
+							arm[2].rotation.z=0.14
+							arm[3].rotation.x=0.55+beckon*1.15
+						else:
+							arm[2].rotation.x=0.32
+							arm[2].rotation.z=-0.72
+							arm[3].rotation.x=1.55
+				elif style==2:
+					# 招式 2：原地 360° 嘚瑟转圈蹦迪 + 双手拍胸炫耀
+					p[0].rotation.y+=dt*7.8
+					p[0].position.y=base_y+absf(sin(elapsed*11.0))*0.22
+					p[0].torso.rotation=Vector3(0.18,0.0,sin(elapsed*14.0)*0.28)
+					for arm in p[0].limbs:
+						var flap:float=sin(elapsed*16.0+arm[4]*1.5)
+						arm[2].rotation.x=0.95+flap*0.35
+						arm[2].rotation.z=arm[4]*(0.28-flap*0.35)
+						arm[3].rotation.x=1.45
+				else:
+					# 招式 3：原地高举双手鬼畜左右摇摆嘲讽舞
+					p[0].rotation.y=lerp_angle(p[0].rotation.y,face_yaw,minf(1.0,dt*12.0))
+					p[0].position.y=base_y+absf(sin(elapsed*10.5))*0.18
+					p[0].torso.rotation=Vector3(-0.10,wig*0.30,wig*0.42)
+					for arm in p[0].limbs:
+						arm[0].rotation.x=sin(elapsed*10.5)*arm[4]*0.42
+						arm[2].rotation.x=2.55+wig*arm[4]*0.32
+						arm[2].rotation.z=arm[4]*(0.35+wig*0.25)
+						arm[3].rotation.x=0.35+absf(wig)*0.45
 				p[0].visible=true
+				p[5].text="小黄 ×%d：%s"%[combo,str(td.get("line",""))]
+				p[5].font_size=30 if combo>=3 else 27
+				p[5].modulate=Color("ff8cd3") if combo%2==0 else Color("ffe066")
 				p[5].visible=not clean
+				_npc_custom_tag[p[0].index]=true
 				if float(td["t"])<=0.0:
 					p[0].torso.rotation=Vector3.ZERO
+					p[0].scale=Vector3.ONE
+					p[0].position.y=base_y
+					p[5].text=Player.NAMES[p[0].index]
+					p[5].font_size=52
+					p[5].modulate=Color("fff9e8")
+					_npc_custom_tag[p[0].index]=false
 					npc_taunt.erase(p[0].index)
 				continue
 			if npc_counter.has(p[0].index):
