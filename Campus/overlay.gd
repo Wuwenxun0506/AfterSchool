@@ -96,7 +96,7 @@ func destination(pt):
 	for i in range(game.sites.size()):
 		if Rect2(922,110+35*i,272,34).has_point(pt) or pos(i).distance_to(pt)<=13:return i
 	return -1
-const MODES=[Rect2(86,286,410,84),Rect2(86,384,410,84),Rect2(86,482,410,84)]
+const MODES=[Rect2(86,266,410,72),Rect2(86,348,410,72),Rect2(86,430,410,72),Rect2(86,512,410,72)]
 const QUIT_HOME=Rect2(84,624,132,48)
 const NOTICE_BTN=Rect2(236,624,174,48)
 const PAUSE_NOTICE_BTN=Rect2(716,74,168,42)
@@ -716,32 +716,38 @@ func draw_home():
 	label(158,120,"新郑实验高中",23,PAPER)
 	label(82,226,"放学以后",86,PAPER)
 	card(88,252,66,5,GOLD,2)
-	var m_titles=["纯净赏景","更多玩法","重回高三"]
-	var m_subs=["只看优美校园景色与 NPC，无恶搞整活","自由探索 + 全部趣味整活与隐藏彩蛋","高三真实作息 + 全部更多玩法体验"]
+	var m_titles=["纯净赏景","更多玩法","重回高三","厕所风云 · 节奏整活"]
+	var m_subs=["只看优美校园景色与 NPC，无恶搞整活","自由探索 + 全部趣味整活与隐藏彩蛋","高三真实作息 + 全部更多玩法体验","节奏天国风！蹲坑防守 / 捅门整活 / 极限憋笑"]
 	for i in MODES.size():
 		var r=MODES[i]
 		var y=r.position.y
+		var h=r.size.y
 		var active=i==game.home_choice
 		var ink=INK if active else PAPER
-		card(86,y,410,84,GOLD if active else Color("b5dce077"),16)
-		if not active:card(88,y+2,406,80,Color("19394f"),14)
-		var c=Vector2(134,y+42)
-		draw_circle(c,24,Color("ffeaac") if active else Color("30556b"))
+		card(86,y,410,h,GOLD if active else Color("b5dce077"),15)
+		if not active:card(88,y+2,406,h-4,Color("19394f"),13)
+		var c=Vector2(132,y+h*0.5)
+		draw_circle(c,21,Color("ffeaac") if active else Color("30556b"))
 		if i==0:
-			draw_arc(c,14,0,TAU,36,ink,2,true)
-			var d=Vector2(7,-10)
+			draw_arc(c,12,0,TAU,36,ink,2,true)
+			var d=Vector2(6,-9)
 			draw_colored_polygon(PackedVector2Array([c+d,c+Vector2(-4,-2),c-d,c+Vector2(4,2)]),ink)
 		elif i==1:
-			draw_arc(c,13,0,TAU,32,ink,2,true)
+			draw_arc(c,11,0,TAU,32,ink,2,true)
 			draw_circle(c,4,ink)
-		else:
+		elif i==2:
 			for side in [-1,1]:
-				var v=Vector2(side*13,0)
-				draw_polyline(PackedVector2Array([c+Vector2(0,-9),c+v+Vector2(0,-11),c+v+Vector2(0,9),c+Vector2(0,11),c+Vector2(0,-9)]),ink,2,true)
-		label(176,y+38,m_titles[i],24,ink)
-		label(176,y+64,m_subs[i],14,Color("334c55") if active else SOFT)
-		draw_polyline(PackedVector2Array([Vector2(455,y+35),Vector2(463,y+42),Vector2(455,y+49)]),ink,2.6,true)
-	if not game.handheld:label(88,596,"↑ ↓  选择模式        回车  确认",15,SOFT)
+				var v=Vector2(side*11,0)
+				draw_polyline(PackedVector2Array([c+Vector2(0,-8),c+v+Vector2(0,-10),c+v+Vector2(0,8),c+Vector2(0,10),c+Vector2(0,-8)]),ink,2,true)
+		else:
+			# 音符图标（节奏整活模式）
+			draw_circle(c+Vector2(-4,6),5,ink)
+			draw_line(c+Vector2(1,6),c+Vector2(1,-10),ink,2.4)
+			draw_line(c+Vector2(1,-10),c+Vector2(10,-6),ink,2.8)
+		label(172,y+32,m_titles[i],22,ink)
+		label(172,y+56,m_subs[i],13,Color("334c55") if active else SOFT)
+		draw_polyline(PackedVector2Array([Vector2(455,y+h*0.5-6),Vector2(463,y+h*0.5),Vector2(455,y+h*0.5+6)]),ink,2.6,true)
+	if not game.handheld:label(88,608,"↑ ↓  选择模式        回车  确认",15,SOFT)
 	label(88,655,"退出游戏" if game.handheld else "Q   退出游戏",17,GOLD if QUIT_HOME.has_point(get_local_mouse_position()) else PAPER)
 	button(NOTICE_BTN,"更新公告 · 赞助",true)
 	card(1137,632,103,42,Color("112d41c9"),21)
