@@ -78,10 +78,15 @@ def panel(x,y,z,w,h,c,side=1):
  points=[(x-w/2,y-h/2,z),(x+w/2,y-h/2,z),(x+w/2,y+h/2,z),(x-w/2,y+h/2,z)]
  face(points if side>0 else points[::-1],c)
 def window(x,y,z,w,h,s=1,bars=2):
- panel(x,y,z+s*.025,w+.19,h+.2,cream,s)
+ # Aluminium reveal, stone sill with drip edge, and a recessed sash.
+ for side in (-1,1):
+  box(x+side*(w/2+.044),y,z+s*.066,.088,h+.12,.14,'e7e0d0')
+ box(x,y+h/2+.048,z+s*.075,w+.21,.096,.16,'e9e3d7')
+ box(x,y-h/2-.053,z+s*.104,w+.29,.108,.238,'c3bbae')
+ box(x,y-h/2-.11,z+s*.175,w+.18,.024,.048,'857f79')
  panel(x,y,z+s*.04,w,h,pick(glass),s)
- panel(x,y+h*.22,z+s*.06,w,.059,white,s)
- for i in range(1,bars):panel(x-w/2+w*i/bars,y,z+s*.061,.068,h,white,s)
+ box(x,y+h*.22,z+s*.073,w,.057,.06,white)
+ for i in range(1,bars):box(x-w/2+w*i/bars,y,z+s*.074,.058,h,.072,white)
 def arch(x,y,z,w,h):
  for r,col,o in [(w/2+.18,cream,0),(w/2,'315670',.05)]:
   panel(x,y+h/2,z+o,r*2,h,col)
@@ -115,6 +120,8 @@ def building(x,z,w,d,l,name='',c=brick,story=3.6,blank_west=False,blank_south=Fa
     box(x+s*(w/2+.03),y,Z,.1,1.98,2.35,cream)
     box(x+s*(w/2+.1),y,Z,.05,1.74,2.1,pick(glass))
     box(x+s*(w/2+.14),y,Z,.05,1.74,.085,white)
+    box(x+s*(w/2+.14),y-.95,Z,.34,.10,2.5,'cec6b8')
+    box(x+s*(w/2+.14),y+.46,Z,.046,.058,2.1,white)
   box(x,(j+1)*story-.2,z,w+.23,.135,d+.23,tint(c,1.12))
  if name:
   Z=z+d/2
@@ -132,14 +139,47 @@ def hedge(x,z,w,d):
  box(x,.36,z,w,.69,d,'478157',True)
  for i in range(ceil(max(w,d)/1.6)):
   a=(i+.5)/ceil(max(w,d)/1.6)-.5
-  orb(x+(w*a if w>d else 0),.69,z+(d*a if d>w else 0),.98,.47,.87,pick(['629c54','6da64d','559452']),6,3,.1)
+  X=x+(w*a if w>d else 0)
+  Z=z+(d*a if d>w else 0)
+  # Keep the same random sequence for the rest of the campus.
+  col=pick(['629c54','6da64d','559452'])
+  orb(X,.675,Z,.94 if w>d else .57,.374,.57 if w>d else .94,tint(col,.76),6,3,.1)
+  rng=random.Random(int(10000*X+100*Z))
+  for j in range(540):
+   angle=rng.uniform(0,tau)
+   up=rng.uniform(-.48,1.)
+   radial=sqrt(1-up*up)
+   rx,rz=cos(angle)*radial,sin(angle)*radial
+   cx=X+rx*(.926 if w>d else .553)
+   cz=Z+rz*(.553 if w>d else .926)
+   cy=.662+.376*up
+   t=angle+rng.uniform(-1.4,1.4)
+   h=rng.uniform(.026,.097)
+   r=rng.uniform(.04,.096)
+   dx,dz=r*cos(t),r*sin(t)
+   leaf=tint(rng.choice(['4c763f','578b4a','7d9f43','839f59','3c703d']),.80+.21*up)
+   face([(cx,cy,cz),(cx+dx*.48-dz*.39,cy+h*.69,cz+dz*.48+dx*.39),(cx+dx,cy+h,cz+dz),(cx+dx*.48+dz*.39,cy+h*.69,cz+dz*.48-dx*.39)],leaf,unit((rx,up+.69,rz)))
 def bench(x,z):
- for a in range(4):box(x,.49,z+a*.16,2.4,.115,.14,'c78046')
+ for a in range(4):
+  box(x,.49,z+a*.16,2.4,.115,.14,['af693d','be7744','b47343','c18050'][a])
+  for side in [-1,1]:pole(x+.94*side,.547,z+a*.16,.006,.018,'816e57',6)
+ for side in [-1,1]:
+  X=x+side*.94
+  box(X,.075,z+.23,.21,.09,.74,'343c42')
+  for v in (-.02,.45):pole(X,.53,z+v,.213,.032,navy)
+  pipe((X,.741,z-.018),(X,.741,z+.45),.036,navy)
  for a in range(2):box(x,.78+a*.21,z-.05,2.4,.17,.1,'c78046')
  for s in [-1,1]:box(x+s*.94,.26,z+.23,.12,.46,.62,navy);box(x+s*.94,.65,z-.11,.08,.8,.1,navy)
  hit(x,.42,z+.2,2.38,.85,.62)
+street_lights=[]
 def lamp(x,z):
- pole(x,0,z,4.9,.082,navy);pole(x,0,z,.56,.18,navy)
+ street_lights.append([x,z])
+ pipe((x,0,z),(x,4.91,z),.102,navy,.065,16)
+ for y,h,r,c in [(0,.14,.25,'343e41'),(.14,.44,.169,navy),(.56,.055,.193,'8d7654'),(.615,.14,.128,navy),(4.57,.043,.104,'ae8a56'),(4.71,.15,.153,navy),(4.949,.045,.409,'a78656'),(5.54,.063,.384,'a18154'),(5.89,.103,.073,'a88751')]:
+  pole(x,y,z,h,r,c,16)
+ for i in range(8):
+  t=i*pi/4
+  pole(x+.317*cos(t),4.98,z+.317*sin(t),.59,.019,'35434a',6)
  pole(x,4.86,z,.12,.44,navy);pole(x,4.98,z,.61,.31,'fff4ab')
  pipe((x,5.59,z),(x,5.89,z),.53,navy,.08)
 def flag(x,y,z):
@@ -807,6 +847,14 @@ def school_desk(style):
   box(.493,.221,s*.135,.048,.41,.041,steel)
   box(.493,.034,s*.135,.292,.057,.047,'697778')
  box(.493,.183,0,.043,.037,.27,steel)
+ # Folded steel channels, side hooks and the rolled lip of the shelf.
+ box(.209,.559,0,.021,.039,.623,'647272')
+ for side in (-1,1):
+  box(-.025,.715,side*.324,.337,.019,.012,'697a7d')
+  box(.146,.635,side*.328,.049,.095,.014,'76878c')
+  box(.146,.601,side*.351,.039,.018,.052,'566871')
+  box(.146,.618,side*.372,.032,.04,.013,'788994')
+  box(.49,.132,side*.135,.054,.022,.051,'575e59')
  model_key=None
 # Batch the books with the desks so every room can carry senior-class supplies.
 for style in range(6):
@@ -819,6 +867,9 @@ for style in range(6):
  box(.02,.812,.116,.31,.014,.275,'fff9ef')
  for n in range(6):box(-.09+n*.037,.82,.116,.006,.003,.2,'7a9495')
  box(.034,.827,.29,.22,.009,.014,'224270')
+ box(-.044,.833,.29,.06,.006,.018,'bbc9cf')
+ box(.02,.822,.115,.31,.003,.004,'c4b89e')
+ box(-.06,.839+.043*(2+style%3),-.28,.30,.014,.015,'394f62')
  model_key=None
 
 def teacher_station(B,H,L,depth):
@@ -910,6 +961,7 @@ def staff_workspace(B,L,compact=False):
 
 
 
+class_lights=[]
 def school_class(x,z,j,L,number,kind='教室',orientation=0):
  # Local a follows the teaching axis. b runs from the gallery to the windows.
  y=3.6*j+.06
@@ -986,6 +1038,12 @@ def school_class(x,z,j,L,number,kind='教室',orientation=0):
     B(u+s*(span/2-.03),b,sill+h/2,.062,.139,h,frame)
     B(u,b,sill+h/2+s*(h/2-.03),span,.143,.062,frame)
    B(u,b,crossbar,span,.136,.071,metal)
+   if outer:
+    B(u,b+.135,head+.045,span+.19,.19,.09,'ddd6c8')
+    B(u,b+.128,sill-.082,span+.086,.05,.045,'827f76')
+    for sx in (-1,1):
+     B(u+sx*(span/2-.075),b-.088,crossbar+.22,.037,.043,.206,'6d7573')
+     B(u+sx*(span/2-.075),b-.116,crossbar+.25,.047,.025,.118,'d6d7ce')
    B(u,b,sill-.034,span+.13,.335,.066,'d0ccc1')
    for lo,hi,divs in [(sill,crossbar,2 if outer else 3),(crossbar,head,3 if outer else 2)]:
     for r in range(1,divs):B(u+span*(r/divs-.5),b,(lo+hi)/2,.042,.078,hi-lo,metal)
@@ -1076,6 +1134,7 @@ def school_class(x,z,j,L,number,kind='教室',orientation=0):
  for u in ((.155,.384,.616,.845) if L>13 else (.17,.435,.79)):
   a=L*u
   for b in (1.97,5,8.03):
+   class_lights.append(point(a,b,2.77))
    for s in (-1,1):
     B(a,b+s*.586,3.139,.022,.022,.439,frame)
     B(a+s*.052,b,2.852,.059,1.51,.048,'ffffef')
@@ -2739,15 +2798,36 @@ for s in (1,-1):
   t=i/13.0
   z=-41+s*(12.0-i*.62)
   y=.06+.38*t+.24*sin(t*pi)
-  box(42,y-.07,z,3.41,.18,.66,'c7af90')
+  # Deck boards follow the walkable curve. The existing bridge colliders remain unchanged.
+  box(42,y-.094,z,3.41,.13,.64,'87674e')
+  for j in range(3):
+   Z=z+(j-1)*.207
+   box(42,y-.004,Z,3.395,.061,.198,('c19b71','bc946a','cfaa7f','c59c70')[(j+i)%4])
+   for X in [40.53,43.47]:pole(X,y+.026,Z,.004,.019,'776454',6)
   for x in [40.37,43.63]:
-   if i%2==0 or i==13:pole(x,y,z,.94,.048,'e6dcc4')
-   for h in [.48,.92]:box(x,y+h,z,.078,.076,.68,'e8d8b0')
+   if i%2==0 or i==13:
+    box(x,y+.502,z,.131,1.04,.131,'e2d4bd')
+    box(x,y+.106,z,.22,.173,.22,'c4b398')
+    box(x,y+1.02,z,.191,.071,.191,'dcc8a9')
+    pipe((x,y+1.055,z),(x,y+1.16,z),.114,'e7dbc9',.035,8)
+   if i>0:
+    prev=(i-1)/13
+    y0=.06+.38*prev+.24*sin(prev*pi)
+    for h,r,c in [(.18,.042,'c7b291'),(.54,.032,'dac7a5'),(.92,.069,'e8d8b0')]:
+     pipe((x,y+h,z),(x,y0+h,z+s*.62),r,c,N=8)
+    for j in [1,3]:
+     y1=y+(y0-y)*j/4
+     pole(x,y1+.18,z+s*.62*j/4,.74,.022,'d8c6a2',6)
 pole(42,.01,-41,.44,4.15,'d8bb99',12);hit(42,.22,-41,6.08,.44,6.08)
 for i in range(6):
  def pt(t,r,y):return 42+r*cos(t*pi/3),y,-41+r*sin(t*pi/3)
  x,y,z=pt(i,3.29,.37);pole(x,y,z,3.39,.195,'b43829');hit(x,2,z,.38,4,.38)
+ for h,H,r,c in [(.435,.21,.289,'ab9e89'),(.65,.076,.238,'6d4430'),(3.06,.064,.215,'da9b4b'),(3.16,.11,.247,'792e23')]:
+  pole(x,h,z,H,r,c,16)
+ for k in [-1,1]:
+  pipe(pt(i,3.29,2.88),pt(i+.185*k,3.29,3.43),.079,'8d3525')
  pipe(pt(i,3.31,3.49),pt(i+1,3.31,3.49),.21,red)
+ pipe(pt(i,3.31,3.31),pt(i+1,3.31,3.31),.043,'efbb65')
  if i not in (1,4):
   for h in [.73,1.27]:pipe(pt(i,3.3,h),pt(i+1,3.3,h),.082,wood)
   for j in range(9):
@@ -2760,7 +2840,17 @@ for i in range(6):
   for r,h,F,H in [(4.93,3.58,2.39,4.23),(2.39,4.23,1.07,5.25),(1.07,5.25,.07,6.34)]:
    A=roof(j/10,r,h);B=roof(j/10,F,H)
    face([A,B,roof((j+1)/10,F,H),roof((j+1)/10,r,h)],'853733')
-   pipe(A,B,.093 if not j else .046,'f4ac52' if not j else 'ba5639',N=5)
+   pipe(A,B,.093 if not j else .046,'e1a14d' if not j else 'af4f32',N=8)
+   for k in range(1,1+ceil((r-F)*4)):
+    t=k/(ceil((r-F)*4)+1)
+    R0=r+(F-r)*t
+    H0=h+(H-h)*t+.014
+    pipe(roof(j/10,R0,H0),roof((j+1)/10,R0,H0),.022,'9d442e',N=5)
+   if r>4:
+    pipe(roof(j/10,r,h),roof((j+1)/10,r,h),.061,'cf733b',N=8)
+    for k in range(2):
+     tx,ty,tz=roof((j+k*.5)/10,r,h)
+     pipe((tx,ty,tz),((tx-42)*1.026+42,ty-.035,(tz+41)*1.026-41),.057,'b85c33',N=8)
 orb(42,6.52,-41,.23,.32,.23,gold)
 for z in [-58.5,-23.5]:bench(37.2,z);lamp(47.2,z)
 
@@ -3361,7 +3451,7 @@ with (out/'world.bin').open('wb') as f:
  for v,n,k,i in parts.values():
   f.write(struct.pack('<II',len(v)//12,len(i)//4))
   for stream in (v,n,k,i):f.write(stream)
-(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries,serving],ensure_ascii=False),encoding='utf8')
+(out/'scene.json').write_text(json.dumps([solids,signs,plan,stairs,trees,rooms,panes,round_beds,instances,win_letters,list(parts).index('steel'),public_entries,serving,street_lights,class_lights],ensure_ascii=False),encoding='utf8')
 print(len(parts),'chunks',sum(len(a[0])//12 for a in parts.values()),'vertices',len(solids),'colliders')
 
 

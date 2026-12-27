@@ -485,10 +485,11 @@ func build_limbs(s):
 	shape(shin,[[-.33,wide*.77,wide*.82],[-.255,wide*.93,wide],[-.143,wide,wide*1.029],[0.,wide*.95,wide]],upper)
 	if index in [3,24]:shape(shin,[[-.34,.077,.083],[-.17,.085,.089],[-.132,.086,.09]],"fff3d9")
 	var shoe="282631" if index in TEACHERS else "533e40" if index==3 else SHOE
-	dot(shin,0,-.341,-.045,.194,.167,.306,shoe)
-	slab(shin,0,-.394,-.047,.177,.056,.276,"191821" if index in TEACHERS else "d9dce0")
-	slab(shin,0,-.322,.072,.13,.045,.04,ACCENTS[index])
-	for j in range(2):slab(shin,0,-.281-j*.012,-.111-j*.023,.108,.012,.016,"454452" if index in TEACHERS else "afb9c6")
+	var ankle=pivot(shin,Vector3(0,-.33,0))
+	dot(ankle,0,-.011,-.045,.194,.167,.306,shoe)
+	slab(ankle,0,-.064,-.047,.177,.056,.276,"191821" if index in TEACHERS else "d9dce0")
+	slab(ankle,0,.008,.072,.13,.045,.04,ACCENTS[index])
+	for j in range(2):slab(ankle,0,.049-j*.012,-.111-j*.023,.108,.012,.016,"454452" if index in TEACHERS else "afb9c6")
 	var short_sleeves=index in [0,3,4,7,10,13,14,17,18,21,24,25,26,27]
 	var arm=pivot(torso,Vector3(([.237,.256,.268,.217,.263,.275,0.,.266,.224,.262,.258,.252,.27,.24,.257,.246,.217,.246,.222,0.231,0.258,0.249,0.245,0.284,.224,.229,.224,.23,.254,.258,.238,.255,.264][index])*s,1.207,0))
 	var size=[.079,.093,.105,.076,.098,.101,0,0.1,0.081,0.102,0.1,0.095,0.107,0.087,0.092,.087,.08,.09,.082,0.084,0.098,0.089,0.088,0.11,.083,.083,.085,.088,.097,.096,.092,.099,.104][index]
@@ -525,9 +526,14 @@ func build_limbs(s):
 		for j in 2:
 			dot(arm,0,-.05-j*.137,0,.242,.235,.254,jacket)
 			dot(elbow,0,-.022-j*.119,0,.231,.213,.247,jacket)
-	limbs.append([leg,shin,arm,elbow,s])
+	limbs.append([leg,shin,arm,elbow,s,ankle])
 
 func _ready():
+	gait_offset=fposmod(float(index)*2.39996,TAU)
+	phase=gait_offset
+	gait_scale=1.+.045*sin(gait_offset)
+	clock=gait_offset
+	stride_limit=.76 if index in [24,26] else 1.
 	if index==ORIGINAL:
 		super._ready()
 		animate(0.,0.,false)
@@ -560,13 +566,7 @@ func seated_dress(sitting):
 func animate(dt,speed,in_air):
 	seated_dress(false)
 	super.animate(dt,speed,in_air)
-	if index==24:
-		for joint in limbs:
-			joint[0].rotation.x*=.45
-			joint[1].rotation.x*=.70
-		dress.scale.z=1.+.26*blend*absf(sin(phase))
-	if index==26:
-		for joint in limbs:joint[0].rotation.x*=.39
+	if index==24:dress.scale.z=1.+.26*blend*absf(sin(phase))
 	clock+=dt
 	for eye in eye_nodes:eye.scale.y=1.-.92*max(0.,1.-abs(fposmod(clock,3.8)-3.68)*14.)
 	for lock in locks:
@@ -576,27 +576,7 @@ func animate(dt,speed,in_air):
 
 # School movement uses the distance covered, independently of the timetable.
 func school_walk(dt:float,speed:float):
-	var pace=clampf(speed,0.,11.5)
-	var run=smoothstep(4.5,8.5,pace)
-	var stride=lerpf(1.92,3.08,run)
-	var cycle=fposmod(phase+TAU*dt*pace/stride,TAU)
-	# Preserve eye, hair and clothing animation while driving the step phase.
-	phase=cycle-dt*(5.1+pace*.95)
-	animate(dt,pace,false)
-	var weight=blend
-	var swing=sin(phase)
-	var skirt=.54 if index in [24,26] else 1.
-	torso.rotation=Vector3(-(.035+.11*run),swing*.075,cos(phase)*.023)*weight
-	torso.position.y=.008*sin(clock*2.9)+(.024+.035*run)*weight*absf(cos(phase))
-	for joint in limbs:
-		var side:float=joint[4]
-		var reach=swing*side
-		var lift=maxf(0.,cos(phase)*side)
-		var knee=(.085+(.58+.65*run)*lift)*weight*skirt
-		joint[0].rotation=Vector3(reach*(.54+.26*run)*weight*skirt+knee*.53,0,0)
-		joint[1].rotation=Vector3(-knee,0,0)
-		joint[2].rotation=Vector3((-reach*(.46+.26*run)-.12)*weight,0,side*.095)
-		joint[3].rotation=Vector3(.28+weight*(.16+.67*run+.09*lift),0,0)
+	animate(dt,speed,false)
 
 func sculpt_hair():
 	var p=torso

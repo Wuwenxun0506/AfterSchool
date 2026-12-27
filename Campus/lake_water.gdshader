@@ -12,6 +12,7 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform mat4 reflect_vp;
 uniform float water_time = 0.0;
 uniform float sunset = 0.0;
+uniform float night=0.;
 uniform float has_reflection = 1.0;
 uniform vec3 sun_dir = vec3(0.42, 0.74, 0.52);
 
@@ -60,8 +61,8 @@ void fragment() {
 	vec3 underwater = texture(screen_tex, refr_uv).rgb;
 
 	// 岸边浅水更清透，湖心略带柔和翡翠青绿水体吸收
-	float sx = min(wp.x - 31.0, 53.0 - wp.x);
-	float sz = min(wp.z + 55.5, -26.5 - wp.z);
+	float sx = min(wp.x - 33.0, 51.0 - wp.x);
+	float sz = min(wp.z + 53.0, -29.0 - wp.z);
 	float shore = smoothstep(0.0, 3.6, min(sx, sz));
 	vec3 tint_day = mix(vec3(0.84, 0.96, 0.92), vec3(0.54, 0.80, 0.78), shore);
 	vec3 tint_dusk = mix(vec3(0.76, 0.76, 0.82), vec3(0.46, 0.56, 0.68), shore);
@@ -72,7 +73,7 @@ void fragment() {
 	vec4 clip = reflect_vp * vec4(wp, 1.0);
 	vec2 ndc = clip.xy / max(clip.w, 0.0001);
 	vec2 base_uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-	vec2 dist_uv = clamp(base_uv + (slope * 0.022 + vec2(rip * 0.012)) * (0.35 + 0.65 * wave_fade), vec2(0.004), vec2(0.996));
+	vec2 dist_uv = clamp(base_uv + (slope * 0.014 + vec2(rip * 0.012)) * (0.35 + 0.65 * wave_fade), vec2(0.004), vec2(0.996));
 	vec3 refl_sample = texture(reflect_tex, dist_uv).rgb;
 
 	vec3 rdir = reflect(-view_w, wnorm);
@@ -85,7 +86,7 @@ void fragment() {
 	//    低头俯视（ndv 高）-> fres 低 (~0.18)，清澈透底看见鹅卵石、焦散和锦鲤！
 	//    远看平视（ndv 低）-> fres 高 (~0.78)，镜面般映出湖心亭、红砖楼与蓝天晚霞！
 	float ndv = clamp(dot(wnorm, view_w), 0.0, 1.0);
-	float fres = clamp(0.14 + 0.72 * pow(1.0 - ndv, 2.8), 0.14, 0.84);
+	float fres = clamp(0.13 + 0.78 * pow(1.0 - ndv, 2.3), 0.14, 0.84);
 	vec3 col = mix(refracted, reflection * mix(vec3(0.90, 0.96, 0.98), vec3(0.95, 0.90, 0.88), sunset), fres);
 
 	// 5. 扩圈涟漪高光丝线 + 细腻阳光碎金闪烁
@@ -95,10 +96,10 @@ void fragment() {
 	float spec_sharp = pow(max(dot(wnorm, H), 0.0), 210.0);
 	float spec_soft = pow(max(dot(wnorm, H), 0.0), 32.0) * 0.11;
 	vec3 sun_col = mix(vec3(1.0, 0.98, 0.90), vec3(1.0, 0.78, 0.46), sunset);
-	col += sun_col * (spec_sharp * 0.95 + spec_soft) + vec3(0.88, 0.96, 0.96) * rip_ring;
+	col += sun_col * (spec_sharp * 0.95 + spec_soft)*(1.-night) + vec3(0.88, 0.96, 0.96) * rip_ring;
 
 	// 池岸湿润接触微暗
-	float wet_rim = smoothstep(0.24, 0.0, min(sx, sz));
+	float wet_rim = 1.-smoothstep(0.0, 0.24, min(sx, sz));
 	col *= mix(1.0, 0.88, wet_rim);
 
 	ALBEDO = vec3(0.0);

@@ -178,6 +178,14 @@ func _add_sphere(parent: Node3D, pos: Vector3, r: float, mat: Material) -> MeshI
 	parent.add_child(mi)
 	return mi
 
+var stage_contacts
+
+func set_visual_quality(ultra: bool):
+	if not stage_vp or game.handheld:return
+	stage_vp.msaa_3d=Viewport.MSAA_8X if ultra else Viewport.MSAA_2X
+	stage_vp.size=Vector2i(1920,1080) if ultra else Vector2i(1280,720)
+	if stage_contacts:stage_contacts.visible=ultra
+
 func _build_3d_stage():
 	if stage_built:
 		return
@@ -189,7 +197,7 @@ func _build_3d_stage():
 	stage_vp.transparent_bg = false
 	stage_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not (game and game.handheld):
-		stage_vp.msaa_3d = Viewport.MSAA_2X
+		stage_vp.msaa_3d = Viewport.MSAA_8X if game.enhanced_visuals else Viewport.MSAA_2X
 	add_child(stage_vp)
 
 	stage_root = Node3D.new()
@@ -201,7 +209,7 @@ func _build_3d_stage():
 	env.background_color = Color("cfe5f5")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("edf4f8")
-	env.ambient_light_energy = 0.80
+	env.ambient_light_energy = 0.54
 	we.environment = env
 	stage_root.add_child(we)
 
@@ -217,7 +225,7 @@ func _build_3d_stage():
 		ol.position = lp
 		ol.omni_range = 7.8
 		ol.light_color = Color("fffdf6")
-		ol.light_energy = 0.65
+		ol.light_energy = 0.9
 		stage_root.add_child(ol)
 
 	stage_cam = Camera3D.new()
@@ -225,6 +233,10 @@ func _build_3d_stage():
 	stage_cam.near = 0.06
 	stage_cam.far = 40.0
 	stage_root.add_child(stage_cam)
+	if not game.handheld:
+		stage_contacts=preload("res://contact.gd").new()
+		stage_cam.add_child(stage_contacts)
+		set_visual_quality(game.enhanced_visuals)
 
 	# 材质
 	var m_floor := _mat("b8c4c9", 0.60)
@@ -808,6 +820,7 @@ func _advance_clock(dt: float):
 
 func _step_free_movement(dt: float):
 	# WASD 自由移动 + 方向键辅助转头 + 碰撞限制在教学楼厕所真实可行走区域内！
+	var start_pos=pl_pos
 	var mx := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 	var mz := float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	# 注意：进攻方/防守方用 W/S 触发拍点动作时，在非拍点空隙仍可流畅 WASD 走动；方向键也可自由转头
@@ -822,7 +835,7 @@ func _step_free_movement(dt: float):
 		var spd := 1.4 if (role == 0 or pl_crouch) else 3.2
 		pl_pos += move_v * spd * dt
 		pl_speed = spd
-		pl_walk_phase += dt * spd * 3.8
+
 	else:
 		pl_speed = 0.0
 
@@ -850,6 +863,8 @@ func _step_free_movement(dt: float):
 		var d1 := absf(focus_z - TARGET_ZS[1])
 		aimed_slot = 0 if d0 <= d1 else 1
 
+	pl_speed=pl_pos.distance_to(start_pos)/maxf(.001,dt)
+	pl_walk_phase=player_actor.phase
 	var target_crouch := 1.0 if (role == 0 or pl_crouch) else 0.0
 	pl_crouch_blend = move_toward(pl_crouch_blend, target_crouch, dt * 8.0)
 
@@ -922,13 +937,8 @@ func _sync_camera_and_rig(dt: float):
 		fp_right_arm.rotation = Vector3(swat_r * 0.65, -swat_r * 0.45, 0.0)
 
 	# 同步第三人称玩家角色动画（含捂肚子憋笑 / 奶龙仰天大笑 / 蹲下偷看！）
+	player_actor.crouch_weight=pl_crouch_blend
 	player_actor.animate(dt, pl_speed, false)
-	if pl_crouch_blend > 0.2:
-		player_actor.position.y = -0.30 * pl_crouch_blend
-		player_actor.torso.rotation.x = -0.22 * pl_crouch_blend
-		for arm in player_actor.limbs:
-			arm[0].rotation.x = 1.42 * pl_crouch_blend
-			arm[1].rotation.x = -1.82 * pl_crouch_blend
 	if role == 2:
 		if laugh_burst_t > 0.0 or (state == "bust" and bust_reason == "laugh_fail"):
 			# 破功！双手捂肚子仰天狂笑剧烈摇晃（同步真实奶龙笑声！）

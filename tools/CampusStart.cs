@@ -14,7 +14,7 @@ class CampusStart {
  struct RECT {public int x,y,r,b;}
  static void Main() {
   SetProcessDPIAware();
-  using(var gate=new Mutex(false,@"Local\AfterSchoolDesktop516")){
+  using(var gate=new Mutex(false,@"Local\AfterSchoolDesktop519")){
    if(!gate.WaitOne(3000))return;
    try {
     var dir=AppDomain.CurrentDomain.BaseDirectory;

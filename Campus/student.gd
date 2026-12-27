@@ -104,9 +104,10 @@ func _ready():
 		part(leg,Vector3(0,-.163,0),Vector3(.17,.352,.176),INK)
 		var shin=pivot(leg,Vector3(0,-.33,0))
 		part(shin,Vector3(0,-.146,.01),Vector3(.173,.369,.186),INK)
-		part(shin,Vector3(0,-.341,-.045),Vector3(.189,.163,.302),SHOE,true)
-		part(shin,Vector3(0,-.396,-.046),Vector3(.178,.052,.284),"d8dbe0")
-		part(shin,Vector3(0,-.323,.06),Vector3(.16,.041,.089),jacket)
+		var ankle=pivot(shin,Vector3(0,-.33,0))
+		part(ankle,Vector3(0,-.011,-.045),Vector3(.189,.163,.302),SHOE,true)
+		part(ankle,Vector3(0,-.066,-.046),Vector3(.178,.052,.284),"d8dbe0")
+		part(ankle,Vector3(0,.007,.06),Vector3(.16,.041,.089),jacket)
 		var arm=pivot(torso,Vector3(.26*s,1.2,0))
 		part(arm,Vector3(0,-.128,0),Vector3(.18,.36,.2),jacket,true)
 		part(arm,Vector3(0,-.042,0),Vector3(.185,.172,.213),jacket,true)
@@ -115,7 +116,7 @@ func _ready():
 		part(elbow,Vector3(0,-.097,0),Vector3(.151,.312,.166),jacket,true)
 		part(elbow,Vector3(0,-.192,0),Vector3(.135,.071,.137),SHOE)
 		part(elbow,Vector3(0,-.262,0),Vector3(.119,.169,.132),SKIN,true)
-		limbs.append([leg,shin,arm,elbow,s])
+		limbs.append([leg,shin,arm,elbow,s,ankle])
 	if hero:
 		part(torso,Vector3(0,1.49,-.275),Vector3(.058,.012,.016),"53463e")
 		part(torso,Vector3(0,1.386,-.236),Vector3(.063,.011,.015),"964a44")
@@ -168,21 +169,87 @@ func _ensure_contact_shadow() -> void:
 	_contact_shadow.position = Vector3(0.0, 0.032, -0.02)
 	add_child(_contact_shadow)
 
+# One cycle covers two footfalls. Stance moves the shoe back at ground speed.
+var gait_scale=1.
+var gait_offset=0.
+var grade=0.
+var crouch_weight=0.
+var air_weight=0.
+var landing=0.
+var previous_air=false
+var step_contact=false
+var gait_pace=0.
+var previous_heading=0.
+var bank=0.
+var stride_limit=1.
+
 func animate(dt,speed,in_air):
 	_ensure_contact_shadow()
-	if _contact_shadow != null:
-		_contact_shadow.visible = (not in_air) and absf(rotation.x) < 0.25
-	blend=move_toward(blend,clamp(speed/3.4,0,1),dt*7)
-	phase+=dt*(5.1+speed*.95)
-	var run=clamp(speed/8.5,0,1)
-	torso.position.y=abs(sin(phase))*.049*blend+.009*sin(Time.get_ticks_msec()*.0029)
-	torso.rotation.x=-.10*run
-	torso.rotation.y=sin(phase)*.12*blend
-	for p in limbs:
-		var a=sin(phase)*blend*p[4]
-		p[0].rotation.x=a*(.54+.42*run)+.12*blend if not in_air else p[4]*.36
-		p[1].rotation.x=-max(0,cos(phase)*p[4])*(.41+.83*run)*blend if not in_air else -.61
-		p[2].rotation.x=-a*.78-.18*blend
-		p[2].rotation.z=p[4]*(.095 if not in_air else .94)
-		p[3].rotation.x=.28+run*.64
-
+	if _contact_shadow!=null:_contact_shadow.visible=not in_air and absf(rotation.x)<.25
+	var pace=clampf(speed,0.,11.5)
+	var response=1.-exp(-16.*dt)
+	gait_pace=lerpf(gait_pace,pace,response)
+	blend=lerpf(blend,smoothstep(.03,1.15,pace),1.-exp(-22.*dt))
+	var turn=clampf(angle_difference(previous_heading,rotation.y)/maxf(dt,.001),-5.,5.)
+	previous_heading=rotation.y
+	bank=lerpf(bank,turn*.014*blend,1.-exp(-10.*dt))
+	if previous_air and not in_air:landing=air_weight
+	previous_air=in_air
+	landing*=exp(-13.*dt)
+	air_weight=lerpf(air_weight,1. if in_air else 0.,response)
+	var run=smoothstep(4.5,8.,gait_pace)
+	var stairs=clampf(absf(grade)*2.,0.,1.)
+	var stride=lerpf(1.36,2.04,smoothstep(0.,4.48,gait_pace))+1.35*run
+	stride*=gait_scale*lerpf(1.,stride_limit,.65)*(1.-.14*stairs-.22*crouch_weight)
+	var old=phase
+	phase+=TAU*dt*minf(2.85,pace/stride)*(1.-.84*air_weight)
+	step_contact=not in_air and pace>.35 and floori(phase/PI)!=floori(old/PI)
+	phase=fposmod(phase,TAU)
+	var weight=blend*(1.-air_weight)
+	var cycle=phase/TAU
+	var support=minf(.52,.73*stride_limit*(1.-.36*stairs)/stride)
+	var reach=minf(.365*stride_limit,stride*support*.5)*weight
+	var swing=cos(phase+(.5-support)*PI)
+	var dip=.5-.5*cos((cycle-support*.5)*TAU*2.)
+	var breathe=sin(Time.get_ticks_msec()*.0026+gait_offset)
+	var hip=.746-weight*(.014+.043*dip)+air_weight*.015-.093*landing-.265*crouch_weight
+	# Lower the pelvis only as far as the longer leg needs. Both feet share this height.
+	var targets=[]
+	for joint in limbs:
+		var t=fposmod(cycle+(.5 if joint[4]<0. else 0.),1.)
+		var u=clampf((t-support)/(1.-support),0.,1.)
+		var mid=sin(PI*u)
+		var fore=reach*(1.-2.*t/support) if t<=support else reach*(2.*smoothstep(0.,1.,u)-1.)
+		var lift=mid*mid*(.108+.147*run+.135*stairs)*weight
+		var pitch=-mid*mid*(.29+.55*run)*weight*(1.-u)
+		fore=lerpf(fore,.192*joint[4],air_weight)
+		lift+=air_weight*(.16+.058*joint[4])+fore*grade
+		var limit=.093+lift+sqrt(.656*.656-fore*fore)
+		var smoothing=maxf(.035-absf(hip-limit),0.)
+		hip=minf(hip,limit)-smoothing*smoothing/.14
+		targets.append(Vector3(fore,lift,pitch))
+	var lean=(.044+.115*run+.09*maxf(grade,0.))*weight+.23*crouch_weight+.11*landing
+	var shift=sin(phase)*.021*weight
+	torso.rotation=Vector3(-lean,-swing*.091*weight,bank+.019*weight*sin(phase))
+	torso.position=Vector3(shift,hip+.006*breathe,0.)-torso.basis*Vector3(0,.785,0)
+	for joint in limbs:
+		var side:float=joint[4]
+		var foot_target:Vector3=targets[0 if side<0. else 1]
+		var fore=foot_target.x
+		var lift=foot_target.y
+		var pitch=foot_target.z
+		# Two 33 cm segments, with the sole level during support.
+		var down=hip-.093-lift
+		var half_knee=acos(clampf(Vector2(fore,down).length()/.66,.12,.9999))
+		var angle=atan2(fore,down)
+		joint[0].position.x=.113*side+shift
+		joint[0].position.y=hip
+		joint[0].rotation=Vector3(angle+half_knee,0.,side*.09*crouch_weight)
+		joint[1].rotation.x=-2.*half_knee
+		joint[5].rotation.x=pitch-angle+half_knee
+		var counter=-side*cos(phase+(.5-support)*PI-.16)
+		var arm=counter*(.4+.31*run)*weight-.12*weight+.018*breathe
+		joint[2].rotation=Vector3(arm+.39*crouch_weight,0.,side*(.095+.52*air_weight+.045*run))
+		joint[3].rotation=Vector3(.26+(.16+.78*run+.11*counter)*weight+.39*crouch_weight+.26*air_weight,0.,0.)
+	grade=0.
+	crouch_weight=0.

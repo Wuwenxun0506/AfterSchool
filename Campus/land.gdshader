@@ -1,13 +1,17 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D shade : filter_linear_mipmap,repeat_disable;
-uniform sampler2D pave_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D pave_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 paint;
 uniform float sunset=0.0;
+uniform float night=0.0;
+uniform float dusk=0.0;
+uniform sampler2D sky_day: source_color,filter_linear,repeat_enable;
+uniform sampler2D sky_late: source_color,filter_linear,repeat_enable;
 uniform float campus_time=0.0;
 uniform float high_detail=1.0;
 uniform vec3 sun_dir=vec3(0.42,0.74,0.52);
@@ -28,8 +32,8 @@ float fbm2(vec2 p) {
 float edge(vec2 p,float size) {
  vec2 f=abs(fract(p+.5)-.5);
  vec2 fw=max(fwidth(p),vec2(.001));
- vec2 e=1.-smoothstep(vec2(size),vec2(size)+fw*1.25,f);
- float alias_fade=1.-smoothstep(.25,.65,max(fw.x,fw.y));
+ vec2 e=(1.-smoothstep(vec2(size),vec2(size)+fw,f))*clamp(vec2(size*3.)/fw,.15,1.);
+ float alias_fade=1.-smoothstep(.08,.35,max(fw.x,fw.y));
  return max(e.x,e.y)*alias_fade;
 }
 void vertex(){
@@ -92,7 +96,12 @@ void fragment(){
  vec3 bump_w=vec3(0.);
  bool school=(abs(p.x)<52. && p.y>21.01 && p.y<(abs(p.x)>44. ? 33.04 : 30.99) && wp.y<10.8)
           || (abs(p.x)<56. && p.y> -7.99 && p.y<(abs(p.x)>48. ? 4.04 : 1.99) && wp.y<14.4);
+ bool west_wing=abs(p.x+112.)<10.64 && p.y>62.54 && p.y<92.48;
+ bool south_wing=p.x> -110. && p.x< -58. && abs(p.y-108.5)<4.96;
+ school=school || ((west_wing || south_wing) && wp.y<14.4);
  float level=mod(wp.y,3.6);
+ bool lantern=abs(wp.y-5.285)<.308 && paint.r>.99 && abs(paint.g-.957)<.007 && abs(paint.b-.671)<.007;
+ vec3 radiance=vec3(0.);
  // 球场菱形铁丝网
  if (c.r<.004 && c.g>.60 && c.g<.61 && c.b>.435 && c.b<.444) {
     vec2 cell=vec2(wall.x+wall.y,wall.x-wall.y)*5.7;
@@ -126,7 +135,13 @@ void fragment(){
        } else {
           c+=(coarse-.5)*.032+(fine-.5)*.024*farfade;
        }
-       rough=.76;
+       if(high_detail>.5){
+          float seams=edge(tile,.005)*farfade;
+          float grain=texture(pave_tex,p*.34).r;
+          c*=.91+.19*grain-.047*seams;
+          rough=clamp(.72-.22*grain+.25*seams,.48,.95);
+          spec_amt=.24;
+       } else rough=.76;
        spec_amt=.26;
        if(high_detail>.5 && farfade>.08){
           float bx=noise2(p*5.5+vec2(.05,0.))-noise2(p*5.5-vec2(.05,0.));
@@ -181,7 +196,12 @@ void fragment(){
        float brick_var=hash(floor(br));
        float gap=edge(br,.014);
        c*=mix(vec3(.92,.90,.91),vec3(1.05,1.01,.98),brick_var)*farfade + (1.-farfade);
-       c*=vec3(.965,.896,.876);
+       c*=vec3(.943,.876,.851);
+       if(high_detail>.5){
+          float clay=noise2(wall*44.)-.5;
+          c*=1.+(.12*clay+.045*(brick_var-.5))*farfade;
+          c*=.88+.12*smoothstep(.0,.25,3.6-level);
+       }
        c=mix(c,vec3(.76,.73,.69),gap*.25*farfade);
        c*=mix(vec3(.80,.72,.72),vec3(1.),bottom);
        c*=.95+.05*smoothstep(0.,.38,level);
@@ -189,8 +209,11 @@ void fragment(){
        rough=.88;
        spec_amt=.14;
        if(high_detail>.5 && farfade>.08){
-          float bw=(noise2(wall*4.2)-.5)*.14;
-          bump_w=(a.z>.5 ? vec3(bw,(gap-.5)*.22,0.) : vec3(0.,(gap-.5)*.22,bw))*farfade;
+          float bw=(noise2(wall*32.)-.5)*.14;
+          vec2 bevel=fract(br)-.5;
+          vec2 ridge=sign(bevel)*smoothstep(vec2(.425),vec2(.488),abs(bevel))*(1.-gap)*.32;
+          bump_w=(a.z>.5?vec3(ridge,0.):vec3(0.,ridge.y,ridge.x))*farfade;
+          bump_w+=(a.z>.5 ? vec3(bw,0.,0.) : vec3(0.,0.,bw))*farfade;
        }
     } else if(c.b>c.r+.121 && c.b>c.g+.035 && c.r>.15 && c.r<.53) {
        // 写实建筑玻璃窗（借鉴 swjtu-3d 建筑窗格绘制层次）：
@@ -225,12 +248,20 @@ void fragment(){
 
        // 4. 斜向清透玻璃高光带
        float streak=fract(wall.x*.27-wall.y*.16+VIEW.x*.11);
-       c+=.075*smoothstep(.88,.91,streak);
+       if(high_detail>.5){
+          vec3 wr=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+          vec2 sky_uv=vec2(fract(.5-atan(wr.x,-wr.z)/TAU),acos(clamp(wr.y,-1.,1.))/PI);
+          float graz=pow(1.-abs(dot(NORMAL,VIEW)),3.);
+          vec3 clouds=mix(texture(sky_day,sky_uv).rgb,texture(sky_late,sky_uv).rgb,dusk);
+          float reflection=(.18+.32*graz)*smoothstep(-.16,.35,wr.y);
+          c=mix(c*.82,clouds*vec3(.62,.76,.86),reflection);
+          radiance+=clouds*reflection*.32*(1.-night);
+       } else c+=.055*smoothstep(.88,.91,streak);
 
        // 5. 黄昏/晚间教学楼与宿舍楼点亮温暖分层的室内灯火
-       if(sunset>.5){
+       if(sunset>.001){
           float room_seed=hash(floor(wall/vec2(3.5,3.6)));
-          float lit_room=step(.40,room_seed);
+          float lit_room=smoothstep(.15+room_seed*.95,.36+room_seed*.95,sunset);
           float lamp_grad=0.68+0.42*smoothstep(.15,.85,win_v);
           vec3 warm_lamp=mix(vec3(1.0,.76,.36),vec3(1.0,.88,.58),fract(room_seed*13.7))*lamp_grad;
           c=mix(c,warm_lamp,lit_room*.80);
@@ -239,7 +270,7 @@ void fragment(){
           glow=.02;
        }
        rough=.12;
-       spec_amt=1.18;
+       spec_amt=.58;
     } else if(c.r>.42 && c.r<.6 && c.g<.4) {
        c*=.92+.13*fbm2(wall*2.4)-.12*edge(wall*vec2(.55,1.3),.005)*farfade;
        rough=.86;
@@ -259,15 +290,29 @@ void fragment(){
  // 教学楼与宿舍楼室内柔和采光与晚间灯管
  if(school){
     float window_dist=abs(p.y-(p.y>10. ? 26. : -3.));
-    float daylight=smoothstep(1.0,4.85,window_dist);
-    glow+=.30+.24*daylight+.34*sunset;
+    if(west_wing)window_dist=abs(abs(p.x+112.)-6.1);
+    else if(south_wing)window_dist=abs(p.y-108.5);
+    float daylight=smoothstep(.1,4.85,window_dist);
+    glow+=.205+.27*daylight+.21*sunset;
+    if(high_detail>.5){
+       float bounce=mix(.94,1.09,daylight);
+       if(wn.y>.9)bounce+=.105;
+       if(wn.y<-.9)bounce-=.08;
+       glow*=bounce;
+       if(a.y<.1) c*=.85+.15*smoothstep(.0,.48,min(level,3.6-level));
+       if(wn.y>.95 && level>.55 && level<1.18 && c.r>c.b+.085){
+          vec2 grain_uv=west_wing ? p.yx : p;
+          c*=.95+.1*noise2(grain_uv*vec2(74.,5.));
+          rough=.51;
+       }
+    }
     if (wn.y>.9 && level>.55 && level<1.18) {
        float reflected_sky=.5+.5*cos(wp.x*1.8);
        c*=mix(vec3(1.),vec3(1.08,1.045,.985),daylight*reflected_sky);
     }
     if(wn.y>.98)glow+=.066+.08*sunset;
     c*=mix(vec3(1.03,1.01,.975),vec3(1.07,1.01,.90),sunset);
-    if(level>2.81 && level<2.89 && c.r>.97 && c.g>.97 && c.b>.9)glow+=.95+.65*sunset;
+    if(level>2.88 && level<2.95 && paint.r>.99 && paint.g>.99 && paint.b>.91)radiance+=vec3(1.,.94,.80)*(.58+.38*sunset);
  }
  bool dorm=(abs(p.x+32.)<25.35 && min(abs(p.y+81.),abs(p.y+110.))<7.35)
          || (abs(p.x-28.)<28.55 && min(abs(p.y+79.75),abs(p.y+111.25))<8.10)
@@ -293,6 +338,12 @@ void fragment(){
     if(wn.y<-.95 && c.r>.92 && c.g>.91 && c.b<.93)glow+=.48+.30*sunset;
     if(wp.x>110.5 && wp.y>7.8 && abs(wp.z+41.)<16.1)glow+=.28;
  }
+ if(lantern)radiance+=vec3(1.,.81,.43)*sunset*1.32;
+ if(high_detail>.5 && abs(p.x-42.)<1.71 && abs(p.y+41.)<12.4 && abs(p.y+41.)>3.9 && wp.y<.7 && wn.y>.96){
+    vec2 uv=p*vec2(2.,85.);
+    c*=.903+.17*noise2(uv+noise2(p*1.6)*3.);
+    rough=.52;
+ }
  c*=m*.91;
  c/=vec3(1.)+.085*max(c-vec3(.48),vec3(0.));
  if(wn.y>.95 && wp.y<.15 && high_detail>.5){
@@ -303,7 +354,7 @@ void fragment(){
     NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_w,0.)).xyz);
  }
  ALBEDO=c;
- EMISSION=c*glow;
+ EMISSION=c*glow+radiance;
  ROUGHNESS=rough;
  SPECULAR=spec_amt;
  METALLIC=0.0;
@@ -319,7 +370,7 @@ void light(){
     float ndh=max(dot(NORMAL,H),0.);
     float shininess=mix(145.,14.,clamp(ROUGHNESS,0.,1.));
     float fresnel=pow(1.-max(dot(NORMAL,VIEW),0.),4.);
-    float spec=pow(ndh,shininess)*(1.-ROUGHNESS*.85)*(.30+.70*fresnel);
+    float spec=pow(ndh,shininess)*(1.-ROUGHNESS*.9)*(.11+.59*fresnel)*smoothstep(0.,.18,ndl);
     SPECULAR_LIGHT+=LIGHT_COLOR*ATTENUATION*spec*SPECULAR_AMOUNT*.58;
  }
 }

@@ -576,13 +576,13 @@ func _build_lilypad_mesh() -> ArrayMesh:
 	# 精致 3D 写实荷叶：真实 V 型缺口 + 24 边圆润轮廓 + 叶心微凹 + 轻微波浪叶缘 + 放射状叶脉色差
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 22
+	var segs := 48
 	var start_a := 0.24 # 留出自然 V 型缺口（约 27 度）
 	var end_a := TAU - 0.24
 	var center_pt := Vector3(0.0, -0.012, 0.0)
-	var col_center := Color("b8df6b")
-	var col_mid := Color("5ba148")
-	var col_edge := Color("3d7e36")
+	var col_center := Color("75994e")
+	var col_mid := Color("478244")
+	var col_edge := Color("2c6435")
 
 	for i in range(segs):
 		var t0 := float(i) / float(segs)
@@ -599,12 +599,20 @@ func _build_lilypad_mesh() -> ArrayMesh:
 		var e1 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
 		# 内圈（叶心到叶中）
 		for v_c in [[center_pt, col_center], [m0, col_mid], [m1, col_mid]]:
-			st.set_normal(Vector3.UP)
+			var local: Vector3 = v_c[0]
+			var azimuth := atan2(local.z,local.x)
+			var slope := sin(azimuth*16.)*.12
+			st.set_normal(Vector3(-local.x*.27+slope*sin(azimuth),1.,-local.z*.27-slope*cos(azimuth)).normalized())
+			st.set_uv(Vector2(local.x,local.z))
 			st.set_color(v_c[1])
 			st.add_vertex(v_c[0])
 		# 外圈（叶中到微翘叶缘）
 		for v_c in [[m0, col_mid], [e0, col_edge], [e1, col_edge], [m0, col_mid], [e1, col_edge], [m1, col_mid]]:
-			st.set_normal(Vector3.UP)
+			var local: Vector3 = v_c[0]
+			var azimuth := atan2(local.z,local.x)
+			var slope := sin(azimuth*16.)*.12
+			st.set_normal(Vector3(-local.x*.27+slope*sin(azimuth),1.,-local.z*.27-slope*cos(azimuth)).normalized())
+			st.set_uv(Vector2(local.x,local.z))
 			st.set_color(v_c[1])
 			st.add_vertex(v_c[0])
 	return st.commit()
@@ -669,11 +677,24 @@ func _build_lotus_flower_mesh() -> ArrayMesh:
 	return st.commit()
 
 func _build_lotuses(handheld: bool) -> void:
-	var pad_mat := StandardMaterial3D.new()
-	pad_mat.vertex_color_use_as_albedo = true
-	pad_mat.vertex_color_is_srgb = true
-	pad_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pad_mat.roughness = 0.72
+	var pad_mat := ShaderMaterial.new()
+	var vein_shader := Shader.new()
+	vein_shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void fragment(){
+	float d=length(UV);
+	float a=atan(UV.y,UV.x)*2.54648;
+	float v=abs(fract(a+.5)-.5)*d;
+	float rib=1.-smoothstep(.0008,.003+fwidth(v),v);
+	float branch=sin(d*231.+abs(fract(a+.5)-.5)*18.);
+	float fade=1.-smoothstep(3.,11.,length(VERTEX));
+	ALBEDO=COLOR.rgb*(1.+.035*branch*fade)+vec3(.071,.081,.018)*rib*fade;
+	ROUGHNESS=.54;
+	SPECULAR=.27;
+}
+"""
+	pad_mat.shader=vein_shader
 
 	var flower_mat := StandardMaterial3D.new()
 	flower_mat.vertex_color_use_as_albedo = true
@@ -910,8 +931,7 @@ func _build_ripple_normal_map() -> ImageTexture:
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
-func set_lighting(is_sunset: bool, sun_to_sky: Vector3) -> void:
-	var sv := 1.0 if is_sunset else 0.0
+func set_lighting(sv: float, sun_to_sky: Vector3) -> void:
 	if water_mat:
 		water_mat.set_shader_parameter("sunset", sv)
 		water_mat.set_shader_parameter("sun_dir", sun_to_sky)
@@ -920,9 +940,9 @@ func set_lighting(is_sunset: bool, sun_to_sky: Vector3) -> void:
 	for m in _sway_mats:
 		m.set_shader_parameter("sunset", sv)
 	if _boat_lamp_mat:
-		_boat_lamp_mat.emission_energy_multiplier = 2.4 if is_sunset else 0.35
+		_boat_lamp_mat.emission_energy_multiplier = lerpf(.35,2.4,sv)
 	if _boat_light:
-		_boat_light.light_energy = 1.65 if is_sunset else 0.0
+		_boat_light.light_energy = 1.65*sv
 
 func update(t: float, main_cam: Camera3D, is_paused: bool = false) -> void:
 	if water_mat == null or main_cam == null:

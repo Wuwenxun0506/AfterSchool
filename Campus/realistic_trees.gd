@@ -371,7 +371,7 @@ func setup_foliage(handheld: bool) -> void:
 	var vis_range := 48.0 if handheld else 96.0
 
 	for pk in packs:
-		var total_count: int = int(pk[2]) if handheld else int(pk[1])
+		var total_count: int = int(pk[2]) if handheld else int(pk[1])*2
 		if total_count <= 0:
 			continue
 		var packed: PackedScene = load(pk[0])
@@ -550,8 +550,7 @@ func set_enhanced(enabled: bool) -> void:
 		if is_instance_valid(n):
 			n.visible = enabled
 
-func set_sunset(is_sunset: bool) -> void:
-	var val := 1.0 if is_sunset else 0.0
+func set_sunset(val: float) -> void:
 	for m in leaf_mats:
 		m.set_shader_parameter("sunset", val)
 	for m in wind_foliage_mats:
@@ -1005,8 +1004,12 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(frond_tex, UV);
 	ALPHA = t.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.36;
-	vec3 col = t.rgb * mix(0.86, 1.12, 1.0 - droop_t * 0.42);
+	ALPHA_SCISSOR_THRESHOLD = 0.31;
+	ALPHA_ANTIALIASING_EDGE = 0.24;
+	ALPHA_TEXTURE_COORDINATE=UV*vec2(textureSize(frond_tex,0));
+	float lum=dot(t.rgb,vec3(.30,.59,.11));
+	vec3 col = mix(t.rgb,vec3(lum),.23)*vec3(.64,.73,.64)*mix(.77,1.,droop_t);
+	col += vec3(.024,.053,.022);
 	col *= mix(vec3(1.0), vec3(1.08, 0.91, 0.76), sunset * 0.65);
 	ALBEDO = col;
 	ROUGHNESS = 0.78;
@@ -1018,7 +1021,7 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap / PI;
 	// 阳光穿过嫩绿垂柳的温暖透光次表面散射
 	float back = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.8);
-	DIFFUSE_LIGHT += LIGHT_COLOR * vec3(0.76, 0.96, 0.28) * ATTENUATION * back * 0.34;
+	DIFFUSE_LIGHT += LIGHT_COLOR * vec3(0.67, 0.86, 0.24) * ATTENUATION * back * 0.12;
 }
 """
 	var willow_mat := ShaderMaterial.new()
@@ -1108,7 +1111,7 @@ void light() {
 	var w_leaf_m := w_leaf_st.commit()
 	w_leaf_m.surface_set_material(0, willow_mat)
 	w_leaf_mi.mesh = w_leaf_m
-	w_leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w_leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if handheld else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(w_leaf_mi)
 
 	# =========================================================================
@@ -1132,7 +1135,7 @@ void fragment() {
 	vec4 t = texture(spray_tex, UV);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.38;
-	vec3 col = t.rgb * mix(vec3(1.0), vec3(1.09, 0.90, 0.84), sunset * 0.65);
+	vec3 col = t.rgb * mix(vec3(.89,.84,.85), vec3(.98,.84,.78), sunset * 0.65);
 	ALBEDO = col;
 	ROUGHNESS = 0.72;
 	SPECULAR = 0.18;
@@ -1267,7 +1270,7 @@ void light() {
 	var c_leaf_m := c_leaf_st.commit()
 	c_leaf_m.surface_set_material(0, cherry_mat)
 	c_leaf_mi.mesh = c_leaf_m
-	c_leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c_leaf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if handheld else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(c_leaf_mi)
 
 func _find_mesh(n: Node) -> Mesh:

@@ -281,6 +281,7 @@ func step_commute(a,id:int,target_p:Vector3,dt:float,speed_scale:float,minute:fl
 	motion.y=0.
 	if motion.length_squared()>.000001:
 		a.rotation.y=lerp_angle(a.rotation.y,atan2(-motion.x,-motion.z),1.-exp(-16.*dt))
+	a.grade=clampf((cur.y-start.y)/maxf(.001,motion.length()),-.55,.55)
 	a.school_walk(dt,motion.length()/maxf(dt,.0001))
 	return true
 

@@ -538,19 +538,6 @@ func trigger_shi_kick():
 	spawn_hit_fx(body.position+Vector3(0,1.1,0),true)
 	if not muted and sfx_shi_kick:sfx_shi_kick.play()
 
-func apply_crouch_pose(actor,move_spd:float):
-	actor.seated_dress(true)
-	actor.position.y=-0.30
-	actor.torso.rotation.x=-0.18
-	var walk_sw=sin(elapsed*7.5)*minf(1.0,move_spd/2.2)*0.45
-	for arm in actor.limbs:
-		var side:float=arm[4]
-		arm[0].rotation.x=1.42+walk_sw*side
-		arm[0].rotation.z=side*0.12
-		arm[1].rotation.x=-1.82-walk_sw*side*0.5
-		arm[2].rotation.x=0.58-walk_sw*side*0.5
-		arm[3].rotation.x=0.88
-
 func apply_punch_pose(actor):
 	# 左勾拳 (punch_hand=-1) / 右勾拳 (punch_hand=1)：抬肘横扫上扬勾拳
 	var p=clampf(1.0-punch_t/0.38,0.0,1.0)
@@ -637,8 +624,8 @@ func stop_houzi_run(show_msg=false):
 		toast="猴子减肥结束！三人共跑 %d 米"%roundi(houzi_dist)
 		timer=2.6
 
-func apply_run_arms(actor,t:float):
-	var sw=sin(t*11.5)
+func apply_run_arms(actor):
+	var sw=-cos(actor.phase+.5)
 	for arm in actor.limbs:
 		var side:float=arm[4]
 		arm[2].rotation.x=sw*side*0.95+0.25
@@ -1020,6 +1007,7 @@ func advance_school(dt):
 	var standing=not furniture.active and school.in_class(body.position) and body.is_on_floor() and body.velocity.length()<.08
 	var old_time=school.minute
 	var changed=school.tick(dt,standing)
+	if enhanced_visuals and absf(school.minute-last_solar_time)>.5:set_sun()
 	school.food.tick(self,school.minute-old_time)
 	school.life.advance(self,school.minute-old_time)
 	school.studying=not school.life.dozing and school.lesson() and furniture.sitting() and school.in_class(furniture.target)
@@ -1108,6 +1096,7 @@ func home_input(key):
 		_:return
 	if key in [KEY_UP,KEY_DOWN,KEY_TAB,KEY_Q]:return
 	if home_choice==3:
+		if lake_water:lake_water.update(home_time,camera,true)
 		rhythm.open()
 	elif home_choice==2:
 		picker.open(false,true)
@@ -1126,7 +1115,7 @@ const W_TAP_MS=300
 var last_w_down=-1
 var sprinting=false
 var testing=false
-var foot=0.0
+var slope_blend=0.0
 var students=[]
 var markers=[]
 var sounds=[]
@@ -1171,7 +1160,7 @@ var lookouts=[
  ["操场小门",-105,-19,90,-.065],
  ["西厕所",-76,25.5,90,-.055]
 ]
-const VERSION="0.5.16"
+const VERSION="0.5.19"
 const REPO="Wuwenxun0506/AfterSchool"
 const PACKAGES={"Windows":"AfterSchool-Windows.zip","macOS":"AfterSchool-macOS.zip","Android":"AfterSchool-Android.apk"}
 var available=""
@@ -1294,6 +1283,12 @@ func _ready():
 	escape_capsule.height=1.56
 	get_window().title="放学以后 · 新郑实验高中    "+VERSION
 	testing=OS.get_cmdline_user_args().has("cast") or OS.get_cmdline_user_args().has("check") or OS.get_cmdline_user_args().has("walk")
+	if not testing and not handheld and OS.get_name()=="Windows":
+		var usable=DisplayServer.screen_get_usable_rect(get_window().current_screen)
+		var w=mini(1920,mini(usable.size.x-64,int((usable.size.y-108)*16./9.)))
+		if w>=1280:
+			get_window().size=Vector2i(w,w*9/16)
+			get_window().position=usable.position+(usable.size-get_window().size)/2
 	var hz=DisplayServer.screen_get_refresh_rate()
 	screen_hz=clampf(hz if hz>0. else 60.,60.,120.)
 	Engine.max_fps=60 if IS_WEB else 120
@@ -1389,11 +1384,14 @@ func _ready():
 	real_trees=preload("res://realistic_trees.gd").new()
 	add_child(real_trees)
 	real_trees.setup(trees,handheld)
-	real_trees.set_sunset(evening)
+	real_trees.set_sunset(1.0 if evening else 0.0)
 	lake_water=preload("res://lake_water.gd").new()
 	add_child(lake_water)
 	lake_water.setup(handheld,get_world_3d(),env)
-	lake_water.set_lighting(evening,sun.basis.z.normalized())
+	if not handheld and not IS_WEB:
+		contacts=preload("res://contact.gd").new()
+		camera.add_child(contacts)
+	visual_quality()
 	for i in range(sites.size()):
 		var q=sites[i]
 		var p=Node3D.new()
@@ -1435,6 +1433,9 @@ func _ready():
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	travel(5 if OS.get_cmdline_user_args().has("entrance") else 0)
 	if OS.get_cmdline_user_args().has("walk"):walk_check()
+	elif testing and OS.get_cmdline_user_args().has("gait"):check_gait()
+	elif testing and OS.get_cmdline_user_args().has("views"):check_rendering()
+	elif testing and OS.get_cmdline_user_args().has("rhythm"):check_rhythm()
 	elif OS.get_cmdline_user_args().has("west"):check_west()
 	elif OS.get_cmdline_user_args().has("cast"):check_cast()
 	elif testing:verify()
@@ -1444,10 +1445,10 @@ func _ready():
 
 func add_glazing(panes):
 	# All panes share one transparent material, separate from the opaque campus mesh.
-	var glass=StandardMaterial3D.new()
-	glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.albedo_color=Color(.56,.81,.94,.105)
+	var glass=glazing
+	glass.shader=preload("res://glass.gdshader")
+	glass.set_shader_parameter("sky_day",DAY_SKY)
+	glass.set_shader_parameter("sky_late",SUNSET_SKY)
 	var panel=BoxMesh.new()
 	panel.size=Vector3.ONE
 	panel.material=glass
@@ -1558,6 +1559,8 @@ func read_campus():
 	var mat=land
 	mat.shader=load("res://land.gdshader")
 	mat.set_shader_parameter("pave_tex",PAVE_TEX)
+	mat.set_shader_parameter("sky_day",DAY_SKY)
+	mat.set_shader_parameter("sky_late",SUNSET_SKY)
 	mat.set_shader_parameter("asphalt_tex",ASPHALT_TEX)
 	mat.set_shader_parameter("grass_tex",GRASS_TEX)
 	var img=Image.create_from_data(2112,1656,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://data/shade.bin"))
@@ -1605,6 +1608,29 @@ func read_campus():
 	rooms=data[5]
 	furniture.load_layout(data)
 	counters=data[12]
+	if data.size()>13 and not handheld:add_lanterns(data[13])
+	if data.size()>14 and not handheld and not IS_WEB:
+		for light_point in data[14]:
+			var pos=Vector3(light_point[0],light_point[1],light_point[2])
+			var cell=Vector3i(floori(pos.x/8.),floori(pos.y/3.6),floori(pos.z/8.))
+			if not fixture_cells.has(cell):fixture_cells[cell]=[]
+			fixture_cells[cell].append(pos)
+		for slot in 6:
+			var fixture=SpotLight3D.new()
+			fixture.rotation_degrees.x=-90.
+			fixture.light_color=Color("fff3df")
+			fixture.light_specular=.18
+			fixture.spot_angle=68.
+			fixture.spot_range=4.55
+			fixture.spot_attenuation=.83
+			fixture.spot_angle_attenuation=.72
+			fixture.shadow_enabled=true
+			fixture.shadow_bias=.018
+			fixture.shadow_normal_bias=.68
+			fixture.shadow_blur=2.
+			fixture.visible=false
+			add_child(fixture)
+			room_pool.append(fixture)
 	for entry in data[11]:
 		var axis=entry[2]
 		var side=entry[3]
@@ -1789,7 +1815,11 @@ func daylight():
 	pm.shader.code="""
 shader_type sky;
 uniform sampler2D panorama : source_color, filter_linear, repeat_disable;
-uniform bool daylight;
+uniform sampler2D late_sky : source_color, filter_linear, repeat_disable;
+uniform vec3 sun_dir;
+uniform float dusk;
+uniform float night;
+uniform float sun_power;
 void sky(){
 	vec2 uv=SKY_COORDS;
 	float edge=min(uv.x,1.0-uv.x);
@@ -1799,10 +1829,20 @@ void sky(){
 		vec3 other=texture(panorama,vec2(1.0-u,uv.y)).rgb;
 		sky_color=mix(sky_color,other,0.5*(1.0-smoothstep(0.0,0.025,edge)));
 	}
-	if(daylight)sky_color=mix(sky_color,vec3(0.15,0.52,0.96),0.28*(1.0-sky_color.r));
+	vec3 sunset_sky=texture(late_sky,vec2(u,uv.y)).rgb;
+	if(edge<.025)sunset_sky=mix(sunset_sky,texture(late_sky,vec2(1.-u,uv.y)).rgb,.5*(1.-smoothstep(0.,.025,edge)));
+	sky_color=mix(sky_color,sunset_sky,dusk);
+	float sun_dot=clamp(dot(EYEDIR,sun_dir),0.,1.);
+	float horizon=pow(1.-clamp(EYEDIR.y,0.,1.),5.);
+	vec3 haze=mix(vec3(.84,.9,.98),vec3(1.,.71,.47),dusk);
+	sky_color=mix(sky_color,haze,horizon*.36);
+	sky_color+=sun_power*haze*(.14*pow(sun_dot,10.)+.39*pow(sun_dot,120.)+.57*pow(sun_dot,1650.)+.8*smoothstep(.99991,.99997,sun_dot));
+	sky_color=mix(sky_color,sky_color*vec3(.12,.19,.32)+vec3(.015,.03,.075),night);
 	COLOR=sky_color;
 }
 """
+	pm.set_shader_parameter("panorama",DAY_SKY)
+	pm.set_shader_parameter("late_sky",SUNSET_SKY)
 	env.sky.sky_material=pm
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.fog_enabled=true
@@ -1810,39 +1850,158 @@ void sky(){
 	set_sun()
 const DAY_SKY=preload("res://assets/sky/day_sky.png")
 const SUNSET_SKY=preload("res://assets/sky/sunset_sky.png")
+# Lighting shared by all campus modes. The reflection camera sees the world, not the contact pass.
+var contacts
+var glazing=ShaderMaterial.new()
+var lanterns=[]
+var last_solar_time=-1000.
+var lamp_material=StandardMaterial3D.new()
+
+func add_lanterns(positions):
+	var glow_map=GradientTexture2D.new()
+	var falloff=Gradient.new()
+	falloff.offsets=PackedFloat32Array([0.,.16,.35,.64,1.])
+	falloff.colors=PackedColorArray([Color(1.,.89,.62,.55),Color(1.,.74,.37,.29),Color(1.,.64,.24,.12),Color(1.,.56,.19,.038),Color(1.,.48,.12,0.)])
+	glow_map.gradient=falloff
+	glow_map.fill=GradientTexture2D.FILL_RADIAL
+	glow_map.fill_from=Vector2(.5,.5)
+	glow_map.fill_to=Vector2(1.,.5)
+	glow_map.width=128
+	glow_map.height=128
+	lamp_material.albedo_texture=glow_map
+	lamp_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	lamp_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+	lamp_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp_material.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	var halo=QuadMesh.new()
+	halo.size=Vector2(3.35,3.35)
+	halo.material=lamp_material
+	for coords in positions:
+		var bulb=OmniLight3D.new()
+		bulb.position=Vector3(coords[0],4.82,coords[1])
+		bulb.light_color=Color("ffbf74")
+		bulb.omni_range=9.6
+		bulb.omni_attenuation=1.16
+		bulb.light_specular=.3
+		bulb.distance_fade_enabled=true
+		bulb.distance_fade_begin=23.
+		bulb.distance_fade_length=14.
+		add_child(bulb)
+		lanterns.append(bulb)
+		var glow=MeshInstance3D.new()
+		glow.mesh=halo
+		glow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glow.position=Vector3.UP*.45
+		glow.visibility_range_end=100.
+		bulb.add_child(glow)
+
+# Keep shadow maps local to the room in view. Cross-fade lamps at the edge of the pool.
+var room_pool=[]
+var fixture_cells={}
+var previous_focus=Vector3.INF
+func room_lighting(force=false):
+	if room_pool.is_empty():return
+	var eye=camera.global_position
+	var focus=eye-camera.global_basis.z*2.8
+	focus.y=eye.y
+	if not force and focus.distance_squared_to(previous_focus)<.016:return
+	previous_focus=focus
+	var candidates=[]
+	if enhanced_visuals:
+		var cell=Vector3i(floori(focus.x/8.),floori(focus.y/3.6),floori(focus.z/8.))
+		for dx in [-1,0,1]:
+			for dz in [-1,0,1]:
+				for pos in fixture_cells.get(cell+Vector3i(dx,0,dz),[]):
+					if pos.distance_squared_to(focus)<36.:candidates.append(pos)
+	candidates.sort_custom(func(a,b):return focus.distance_squared_to(a)<focus.distance_squared_to(b))
+	var limit=focus.distance_to(candidates[6]) if candidates.size()>6 else 6.
+	for i in room_pool.size():
+		var light=room_pool[i]
+		light.visible=i<candidates.size()
+		if not light.visible:continue
+		light.position=candidates[i]
+		light.light_energy=(.225 if not evening else .235)*(1.-smoothstep(limit-1.8,limit,focus.distance_to(light.position)))
+
+func visual_quality():
+	var ultra=enhanced_visuals and not handheld and not IS_WEB
+	if contacts:contacts.visible=ultra
+	if rhythm.stage_built:rhythm.set_visual_quality(ultra)
+	room_lighting(true)
+	if not handheld and not IS_WEB:
+		get_viewport().msaa_3d=Viewport.MSAA_8X if ultra else Viewport.MSAA_2X
+		RenderingServer.directional_shadow_atlas_set_size(8192 if ultra else 4096,true)
+		sun.directional_shadow_split_1=.075
+		sun.directional_shadow_split_2=.205
+		sun.directional_shadow_split_3=.49
+		sun.directional_shadow_max_distance=156. if ultra else 105.
+		sun.shadow_normal_bias=.48 if ultra else .9
+		sun.shadow_bias=.024 if ultra else .035
+		sun.shadow_blur=1.65 if ultra else 1.
+		if lake_water:
+			lake_water.reflect_vp.size=Vector2i(1536,864) if ultra else Vector2i(768,432)
+			lake_water.reflect_vp.msaa_3d=Viewport.MSAA_2X if ultra else Viewport.MSAA_DISABLED
+	land.set_shader_parameter("high_detail",1. if ultra else 0.)
+	glazing.set_shader_parameter("quality",1. if ultra else 0.)
+	if real_trees:real_trees.set_enhanced(enhanced_visuals)
+	set_sun()
+
 func set_sun():
-	# 严格保留原版 v0.5.11 清透柔和的校园日照光影、柔和雾效与色彩平衡（不搞过重阴影和高反差）
-	sun.rotation_degrees=Vector3(-22 if evening else -48,55 if evening else -36,0)
-	sun.light_color=Color("ffb773" if evening else "fff1df")
-	sun.light_energy=.474 if evening else .404
-	env.ambient_light_color=Color("b8bbe5" if evening else "d4e6ff")
-	env.ambient_light_energy=.52 if evening else .61
+	var ultra=enhanced_visuals and not handheld and not IS_WEB
+	var dusk=1. if evening else 0.
+	var night=0.
+	var morning=0.
+	var elevation=19. if evening else 40.
+	var azimuth=55. if evening else -36.
+	if school and ultra:
+		var minute=float(school.minute)
+		last_solar_time=minute
+		var t=clampf((minute-350.)/790.,0.,1.)
+		morning=1.-smoothstep(360.,515.,minute)
+		dusk=smoothstep(959.,1110.,minute)
+		night=smoothstep(1110.,1200.,minute)
+		elevation=9.+49.*sin(t*PI)
+		azimuth=lerpf(-82.,82.,t)
+	# Keep the original two manual lighting presets outside the school timetable.
+	var warm=maxf(dusk,morning*.74)
+	var lit=maxf(dusk,morning*.33)
+	sun.rotation_degrees=Vector3(-elevation,azimuth,0.)
+	sun.light_color=Color("ffefd9").lerp(Color("ffad65"),warm).lerp(Color("b1ccff"),night)
+	sun.light_energy=lerpf(.61,.585,warm)*(1.-.82*night)
+	env.ambient_light_color=Color("d8e7ff").lerp(Color("b6c3ee"),warm).lerp(Color("92aae0"),night)
+	env.ambient_light_energy=lerpf(.47,.415,warm)-.085*night
 	env.tonemap_mode=Environment.TONE_MAPPER_LINEAR
-	env.tonemap_exposure=1.0
-	env.adjustment_enabled=false
-	# 仅在黄昏/晚间且 PC 端开启非常轻柔的 Glow，让教学楼/宿舍窗灯温暖发光；白天保持原版清澈通透
-	env.glow_enabled=(not handheld) and evening
-	if env.glow_enabled:
-		env.glow_hdr_threshold=1.02
-		env.glow_intensity=0.28
-		env.glow_strength=0.68
-		env.glow_bloom=0.06
-		env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.tonemap_exposure=1.
+	env.adjustment_enabled=ultra
+	env.adjustment_contrast=1.045
+	env.adjustment_saturation=.96
+	env.adjustment_brightness=1.018
+	env.glow_enabled=false
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density=.00195
-	env.fog_light_color=Color("ffd5b4" if evening else "bcdaee")
-	env.fog_sun_scatter=0.0
+	env.fog_density=.00162+warm*.00073
+	env.fog_light_color=Color("bcdaee").lerp(Color("ffcfaa"),warm).lerp(Color("7889b4"),night)
+	env.fog_sun_scatter=.19
+	if not ultra:
+		sun.light_color=Color("ffb773" if evening else "fff1df")
+		sun.light_energy=.474 if evening else .404
+		env.ambient_light_energy=.52 if evening else .61
 	var sun_to_sky=sun.basis.z.normalized()
-	land.set_shader_parameter("sunset",1.0 if evening else 0.0)
-	land.set_shader_parameter("sun_dir",sun_to_sky)
-	if real_trees:
-		real_trees.set_sunset(evening)
-		real_trees.set_enhanced(enhanced_visuals)
-	if lake_water:
-		lake_water.set_lighting(evening,sun_to_sky)
 	var m=env.sky.sky_material
-	m.set_shader_parameter("panorama",SUNSET_SKY if evening else DAY_SKY)
-	m.set_shader_parameter("daylight",not evening)
+	for mat in [land,glazing,m]:
+		mat.set_shader_parameter("dusk",warm)
+		mat.set_shader_parameter("night",night)
+	land.set_shader_parameter("sunset",lit)
+	land.set_shader_parameter("sun_dir",sun_to_sky)
+	m.set_shader_parameter("sun_dir",sun_to_sky)
+	m.set_shader_parameter("sun_power",1. if ultra else 0.)
+	for lamp in lanterns:
+		lamp.visible=ultra and lit>.015
+		lamp.light_energy=lit*(1.93+night*.62)
+	lamp_material.albedo_color=Color(1.,1.,1.,lit)
+	if real_trees:real_trees.set_sunset(warm)
+	if lake_water:
+		lake_water.set_lighting(lit,sun_to_sky)
+		lake_water.water_mat.set_shader_parameter("sunset",warm)
+		lake_water.water_mat.set_shader_parameter("night",night)
 # Indexed by the saved player ID, independently of display order.
 # Each person has a fixed route, so filtering never moves anyone else.
 const ROUTES=[
@@ -1884,7 +2043,8 @@ const LEGACY_ROSTER_FILE="user://npc_roster.json"
 const PREVIOUS_ROSTER="user://npc_roster_v2.json"
 const V3_ROSTER="user://npc_roster_v3.json"
 const V4_ROSTER="user://npc_roster_v4.json"
-const ROSTER_FILE="user://npc_roster_v5.json"
+const V5_ROSTER="user://npc_roster_v5.json"
+const ROSTER_FILE="user://npc_roster_v6.json"
 var npc_ids=[]
 func load_roster():
 	npc_ids=Player.ORDER.duplicate()
@@ -1906,6 +2066,8 @@ func load_roster():
 			raw=JavaScriptBridge.eval("window.readLegacyRoster()",true)
 	elif FileAccess.file_exists(ROSTER_FILE):
 		raw=FileAccess.get_file_as_string(ROSTER_FILE)
+	elif FileAccess.file_exists(V5_ROSTER):
+		raw=FileAccess.get_file_as_string(V5_ROSTER)
 	elif FileAccess.file_exists(V4_ROSTER):
 		raw=FileAccess.get_file_as_string(V4_ROSTER)
 	elif FileAccess.file_exists(V3_ROSTER):
@@ -1924,10 +2086,10 @@ func load_roster():
 	for id in saved:
 		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id!=int(id):return
 		if int(id) in Player.ORDER and not valid.has(int(id)):valid.append(int(id))
-	if not OS.has_feature("web") and not FileAccess.file_exists(ROSTER_FILE) and not valid.has(31):valid.append(31)
+	if not OS.has_feature("web") and not FileAccess.file_exists(V5_ROSTER) and not FileAccess.file_exists(ROSTER_FILE) and not valid.has(31):valid.append(31)
 	if not valid.has(WANG_ID):valid.append(WANG_ID)
 	if not valid.has(HANHAN_ID):valid.append(HANHAN_ID)
-	if not valid.has(32):valid.append(32)
+	if not FileAccess.file_exists(ROSTER_FILE) and not valid.has(32):valid.append(32)
 	# Preserve custom selections. Only an old full list opts in to new arrivals.
 	if legacy and valid.size()==15 and not valid.has(15) and not valid.has(16):return
 	if previous and valid.size()==17 and not valid.has(17):return
@@ -2036,11 +2198,13 @@ func change_player(i):
 	avatar.index=i
 	avatar.rotation=old.rotation
 	avatar.visible=old.visible
-	avatar.phase=old.phase
-	avatar.blend=old.blend
 	body.remove_child(old)
 	old.queue_free()
 	body.add_child(avatar)
+	avatar.phase=old.phase
+	avatar.blend=old.blend
+	avatar.gait_pace=old.gait_pace
+	avatar.previous_heading=avatar.rotation.y
 	sync_students()
 	if not testing and not school:
 		if OS.has_feature("web"):
@@ -2377,8 +2541,8 @@ func handle_action(e):
 			return
 		KEY_F2:
 			enhanced_visuals=not enhanced_visuals
-			if real_trees:real_trees.set_enhanced(enhanced_visuals)
-			toast="已开启：飘落樱花瓣与金色光斑" if enhanced_visuals else "已关闭：飘落樱花瓣与金色光斑"
+			visual_quality()
+			toast="极致画质已开启" if enhanced_visuals else "已切换至流畅画质"
 			timer=2.4
 			return
 		KEY_F3:
@@ -2645,24 +2809,28 @@ func _physics_process(dt):
 			body.position=school.spawn
 			body.velocity=Vector3.ZERO
 		else:travel(0)
-	var move=Vector2(body.velocity.x,body.velocity.z).length()
-	if school:
-		var delta_pos=body.position-before
-		delta_pos.y=0.
-		move=minf(move,delta_pos.length()/maxf(dt,.0001))
-		if move>.08 and v.length()>.01:v=delta_pos.normalized()
+	var delta_pos=body.position-before
+	var travel_y=delta_pos.y
+	delta_pos.y=0.
+	var move=minf(Vector2(body.velocity.x,body.velocity.z).length(),delta_pos.length()/maxf(dt,.0001))
+	var slope=0.
+	if body.is_on_floor() and move>.2:
+		slope=clampf(travel_y/maxf(delta_pos.length(),.001),-.55,.55)
+	slope_blend=lerpf(slope_blend,slope,1.-exp(-17.*dt))
+	if move>.08 and v.length()>.01:v=delta_pos.normalized()
 	if school and (school.food.donor>=0 or school.life.visit>0) and v.length()<.01:
 		var dir=school.food.approach if school.food.donor>=0 else school.life.visit_dir
 		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-dir.x,-dir.z),dt*9)
 	if first:
 		avatar.rotation.y=yaw
 	elif v.length()>.01:
-		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),dt*13)
+		avatar.rotation.y=lerp_angle(avatar.rotation.y,atan2(-v.x,-v.z),1.-exp(-15.*dt))
 	crouch_blend=move_toward(crouch_blend,1.0 if crouching else 0.0,dt*7.5)
 	var visual_ground_off:float=-0.042 if (body.is_on_floor() and absf(body.position.y-0.057)<0.025) else 0.0
 	avatar.position.y=visual_ground_off
 	avatar.rotation.x=0.0
-	avatar.torso.rotation=Vector3.ZERO
+	avatar.grade=slope_blend
+	avatar.crouch_weight=crouch_blend
 	if school and body.is_on_floor() and fall_lie_t<=0.:
 		avatar.school_walk(dt,move)
 	else:
@@ -2675,7 +2843,7 @@ func _physics_process(dt):
 			arm[2].rotation.z=arm[4]*0.55
 			arm[3].rotation.x=0.3
 	elif crouching:
-		apply_crouch_pose(avatar,move)
+		avatar.seated_dress(true)
 	if punch_t>0.0:
 		punch_t=maxf(0.0,punch_t-dt)
 		apply_punch_pose(avatar)
@@ -2711,11 +2879,9 @@ func _physics_process(dt):
 					houzi_voice.pitch_scale=randf_range(0.96,1.06)
 					houzi_voice.play()
 			if move>1.0:
-				apply_run_arms(avatar,elapsed)
+				apply_run_arms(avatar)
 	if school:school.pose(avatar)
-	foot+=move*dt
-	if foot>1.65 and body.is_on_floor():
-		foot=0
+	if avatar.step_contact and body.is_on_floor() and not crouching:
 		sound(0)
 	if randf()<dt*.13:sound(2)
 	camera_pos()
@@ -2763,9 +2929,10 @@ func tune_resolution(dt):
 	if not is_equal_approx(scale,vp.scaling_3d_scale):vp.scaling_3d_scale=scale
 
 func _process(dt):
+	room_lighting()
 	if available!="":return
 	if home:
-		if not picker.visible:
+		if not picker.visible and not rhythm.visible:
 			home_time+=dt
 			land.set_shader_parameter("campus_time",home_time)
 			if real_trees:real_trees.update(home_time)
@@ -2899,7 +3066,7 @@ func _process(dt):
 				var h_speed=maxf(Vector2(body.velocity.x,body.velocity.z).length(),step/maxf(dt,0.001))
 				p[0].animate(dt,h_speed,false)
 				if h_speed>1.0:
-					apply_run_arms(p[0],elapsed+(0.12 if is_wang else 0.28))
+					apply_run_arms(p[0])
 				if is_wang:
 					p[5].text="张旭："+houzi_chant
 					p[5].font_size=26
@@ -3126,6 +3293,7 @@ func _process(dt):
 						continue
 				var bb=npc_ai.get_blackboard(npc_id) if not testing else null
 				var intent:String=bb.intent if bb!=null else "patrol"
+				var start_step:Vector3=p[0].position
 				var npc_speed:float=2.22
 				var want_tag_text:String=""
 				var want_tag_col:Color=Color("fff9e8")
@@ -3222,6 +3390,10 @@ func _process(dt):
 					# 远距 NPC（>42m）每 2 帧步进一次骨骼动画，降 CPU 且肉眼顺滑
 					if dist_player<42.0 or ((_npc_frame_clock+npc_id)&1)==0:
 						var anim_dt:float=dt if dist_player<42.0 else dt*2.0
+						var actual:Vector3=p[0].position-start_step
+						var traveled=Vector2(actual.x,actual.z).length()
+						if traveled<.8:npc_speed=traveled/maxf(dt,.001)
+						p[0].grade=clampf(actual.y/maxf(.015,traveled),-.55,.55)
 						p[0].animate(anim_dt,npc_speed,false)
 						if intent=="witness_scared":
 							for arm in p[0].limbs:
@@ -4067,3 +4239,139 @@ func check_west():
 	get_tree().quit(0 if ok else 1)
 
 
+
+
+func rhythm_key(key):
+	var event=InputEventKey.new()
+	event.keycode=key
+	event.pressed=true
+	rhythm.handle_input(event)
+
+func capture_test(label):
+	for f in range(4):await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://test519_"+label+".png")
+
+func check_rhythm():
+	await get_tree().process_frame
+	home=true
+	home_panel=0
+	hud.visible=true
+	hud.queue_redraw()
+	await capture_test("home")
+	picker.open()
+	picker.respond(picker.hit(picker.STUDENT_TAB.get_center()))
+	picker.respond(picker.hit(picker.slot(32).get_center()))
+	await capture_test("ming")
+	picker.respond(KEY_ENTER)
+	var ok=avatar.index==32 and picker.students.size()==27
+	print("CAST 32 ",Player.NAMES[avatar.index]," ",ok)
+	home_input(KEY_4)
+	await capture_test("choose")
+	for r in 3:
+		rhythm_key(KEY_1+r)
+		ok=ok and rhythm.visible and rhythm.state=="intro" and rhythm.role==r
+		rhythm_key(KEY_ENTER)
+		await capture_test("play"+str(r))
+		ok=ok and rhythm.state=="play" and rhythm.stage_vp!=null
+		var fp=rhythm.pl_first_person
+		rhythm_key(KEY_V)
+		ok=ok and fp!=rhythm.pl_first_person
+		rhythm_key(KEY_SPACE)
+		rhythm_key(KEY_ESCAPE)
+		ok=ok and rhythm.state=="select"
+		print("ROLE ",r," ",ok)
+	rhythm_key(KEY_ESCAPE)
+	print("RHYTHM CHECK ",ok and home and not rhythm.visible)
+	print(OS.get_user_data_dir())
+	get_tree().quit()
+
+
+func check_rendering():
+	set_physics_process(false)
+	set_process(false)
+	await get_tree().process_frame
+	hud.visible=false
+	avatar.visible=false
+	var views=[
+		[Vector3(49.5,2.1,-28.1),Vector3(41.7,2.3,-42)],
+		[Vector3(19,3.2,102),Vector3(0,6,60)],
+		[Vector3(-61,2,83),Vector3(-84,4.6,102)],
+		[Vector3(2.1,5.5,29.2),Vector3(6,5,22)],
+		[Vector3(-58,2,13),Vector3(-92,4,14)],
+		[Vector3(40,2,-17),Vector3(46,3,-46)],
+		[Vector3(33,2,88),Vector3(38,3.8,66)]]
+	var suffix=OS.get_cmdline_user_args()[-1].validate_filename()
+	views.append(views[3])
+	views.append(views[6])
+	views.append(views[0])
+	for idx in views.size():
+		evening=idx>=5
+		if idx==8:
+			school=preload("res://school_day.gd").new(false)
+			school.minute=1240.
+		if idx==9:
+			evening=false
+			school.minute=391.
+		set_sun()
+		camera.position=views[idx][0]
+		camera.look_at(views[idx][1])
+		room_lighting(true)
+		lake_water.update(2.,camera,false)
+		real_trees.update(2.)
+		land.set_shader_parameter("campus_time",2.)
+		for frame in range(6):await RenderingServer.frame_post_draw
+		var dest=ProjectSettings.globalize_path("res://../output/") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir()+"/"
+		get_viewport().get_texture().get_image().save_png(dest+suffix+str(idx)+".png")
+	school=null
+	enhanced_visuals=false
+	visual_quality()
+	for frame in 3:await RenderingServer.frame_post_draw
+	enhanced_visuals=true
+	visual_quality()
+	for frame in 3:await RenderingServer.frame_post_draw
+	print("RENDER CHECK ",suffix)
+	await get_tree().process_frame
+	get_tree().quit()
+
+
+func check_gait():
+	set_physics_process(false)
+	set_process(false)
+	if OS.get_cmdline_user_args().has("poses"):
+		hud.visible=false
+		change_player(31)
+		body.position=Vector3(24,.06,89)
+		avatar.visible=true
+		avatar.rotation.y=0.
+		camera.position=body.position+Vector3(3.5,1.15,-1.3)
+		camera.look_at(body.position+Vector3(0,.95,0))
+		for k in range(4):
+			avatar.phase=k*PI*.5
+			avatar.blend=1.
+			avatar.gait_pace=4.48
+			avatar.animate(0.,4.48,false)
+			await capture_test("step"+str(k))
+	var failures=0
+	var worst=0.
+	for id in Player.ORDER:
+		change_player(id)
+		for rate in [30,60,120]:
+			var dt=1./rate
+			for speed in [0.,2.,4.48,8.55,0.]:
+				for frame in rate:
+					avatar.animate(dt,speed,false)
+					var floor_error=10.
+					for joint in avatar.limbs:
+						var loc=joint[0].transform*joint[1].transform*joint[5].transform
+						if not loc.is_finite() or loc.origin.y<.089:failures+=1
+						floor_error=minf(floor_error,absf(loc.origin.y-.093))
+					if speed<=2. and frame>rate*.5:worst=maxf(worst,floor_error)
+			for frame in rate:
+				avatar.rotation.y+=dt*3.
+				avatar.grade=.4 if frame<rate*.5 else -.4
+				avatar.animate(dt,3.,false)
+			for frame in rate:
+				avatar.animate(dt,2.,frame<rate*.5)
+				if not avatar.torso.transform.is_finite():failures+=1
+	print("GAIT CHECK ",Player.ORDER.size()," actors, errors ",failures," sole deviation ",worst)
+	get_tree().quit()
